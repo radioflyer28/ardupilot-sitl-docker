@@ -12,6 +12,10 @@ entries supersede earlier behavior. Use [README.md](../README.md) for current us
 
 ## Unreleased
 
+- **Breaking default:** The six Compose deployments now use distinct project
+  names instead of the checkout directory. Existing data stays in its original
+  volumes. Use the original `-p` and files to [reuse a matching project](../README.md#reuse-an-existing-compose-project).
+  Separate checkouts on one engine need distinct overrides for independent runs.
 - Separated PX4 supervision from shared run storage. The managed entrypoint
   remains `run-px4-sih.sh`; rebuild PX4 images to package `px4_supervisor.py`.
 

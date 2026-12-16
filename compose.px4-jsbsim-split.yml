@@ -1,4 +1,6 @@
 # Experimental independent PX4 and JSBSim images; simulator TCP stays unpublished.
+name: sitl-px4-jsbsim-split
+
 services:
   physics:
     image: ${PX4_JSBSIM_PHYSICS_IMAGE:-px4-jsbsim:qualify-v1.16.0-physics}

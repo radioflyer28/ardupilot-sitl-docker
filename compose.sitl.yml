@@ -1,3 +1,5 @@
+name: sitl-ardupilot
+
 x-runtime: &runtime
   image: ${ARDUPILOT_SITL_IMAGE:-ardupilot-sitl:copter-4.6.3}
   env_file:

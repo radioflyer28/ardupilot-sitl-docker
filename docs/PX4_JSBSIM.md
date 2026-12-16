@@ -12,6 +12,10 @@ model/catalog implementation, but uses PX4 simulator MAVLink rather than
 ArduPilot JSON. Neither upstream autopilot is modified. Exact images, evidence
 and limits: [runtime qualification](RUNTIME_QUALIFICATION.md#px4jsbsim-qualification).
 
+Combined and split Compose runs default to `sitl-px4-jsbsim` and
+`sitl-px4-jsbsim-split`. Stop the previous deployment before reusing its port.
+For older volumes, see [project reuse](../README.md#reuse-an-existing-compose-project).
+
 ## Build and run: one container
 
 The qualified local base is `px4-sih:qualify-v1.16.0-localhost`. To build your own

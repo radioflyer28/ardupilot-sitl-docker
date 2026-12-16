@@ -179,6 +179,20 @@ MAVProxy, with `--aircraft` available for a separate retained directory. Direct
 mode does not produce `.tlog`; use an external logger if required. Writable bind
 mounts must accommodate the image user. Compose uses per-service named volumes.
 
+### Compose project isolation
+
+Each base file names a stable project. Compose scopes service identities,
+networks and named volumes by project; model and qualification overlays inherit
+that selection. The ArduPilot fleet keeps one volume per vehicle. In each split
+deployment, physics writes its own volume and the vehicle reads it read-only.
+
+Project isolation preserves existing volume keys and layouts: PX4 SIH manages
+`run/` below its volume root, whereas PX4 JSBSim manages the root itself.
+Sharing a project would make those deployments claim incompatible data.
+Explicit project selection still wins, so use distinct names for independent
+runs on one engine. See [retained projects](../README.md#reuse-an-existing-compose-project)
+for reuse and rollback.
+
 ## Readiness and lifecycle
 
 ArduPilot defaults to direct TCP (`NO_MAVPROXY=1`). Readiness requires:

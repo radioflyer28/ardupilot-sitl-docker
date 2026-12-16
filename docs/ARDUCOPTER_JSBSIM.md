@@ -12,6 +12,10 @@ local child failures and graceful shutdown were exercised separately. Exact
 images, measurements and limits are recorded in
 [RUNTIME_QUALIFICATION.md](RUNTIME_QUALIFICATION.md#combined-default-and-optional-split-deployment).
 
+Combined and split Compose runs default to `sitl-ardupilot-jsbsim` and
+`sitl-ardupilot-jsbsim-split`. Stop one before using the other's host port.
+For older volumes, see [project reuse](../README.md#reuse-an-existing-compose-project).
+
 For the same model catalog with PX4, see [PX4 + JSBSim](PX4_JSBSIM.md).
 The shared physics assets do not imply identical transport or sensor contracts.
 

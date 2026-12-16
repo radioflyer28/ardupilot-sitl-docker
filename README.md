@@ -28,6 +28,10 @@ Check that `docker version` shows **both Client and Server**. On Windows, start
 Docker Desktop and enable **Settings → Resources → WSL Integration** for the
 specific distro you use. The WSL2 engine setting alone isn't enough.
 
+**Upgrading with retained runs?** Each base Compose file now has its own default
+project instead of using the directory name. [Check your previous project](#reuse-an-existing-compose-project)
+before starting. Existing `-p` commands still select the same volumes.
+
 ## Quick start: ArduCopter
 
 ### 1. Build or load the base image
@@ -89,9 +93,9 @@ docker compose -p sitl-copter -f compose.sitl.yml down
 ```
 
 **Stop before switching examples.** They reuse host ports. Keep the same `-p`
-(project name) and `-f` (Compose file) for every command on a given run. The
-examples use distinct project names so incompatible profiles don't share volumes.
-If you previously ran without `-p`, your data is still in the original project.
+(project name) and ordered `-f` files for every command on a run. Use distinct
+`-p` values for independent runs of the same file, even across checkouts on one
+Docker engine. The single-vehicle and fleet examples do this explicitly.
 
 ## Other runtimes
 
@@ -224,6 +228,33 @@ be added at launch.
   Direct TCP mode does not produce a MAVProxy `.tlog`; the client records it.
   Save `effective-config.json` and `status.json` before restarting if needed.
   History grows until you remove it. `docker compose down -v` deletes project volumes.
+
+## Reuse an existing Compose project
+
+1. Identify the old project with `docker compose ls -a`. For retained volumes,
+   use `docker volume ls` and `docker volume inspect VOLUME` to check Compose
+   labels. Record the original files, environment and volume names. Labels alone
+   cannot tell which profile wrote a shared volume. If unsure, leave it untouched
+   and choose an unused `-p` name.
+2. With the original environment and files, check the resolved names, then stop
+   the matching deployment without deleting volumes. For example, for SIH with
+   `PX4_SIH_IMAGE` set and an old project named `lab`:
+
+   ```bash
+   docker compose -p lab -f compose.px4-sih.yml config --format json
+   # Only after confirming that lab_px4-runs belongs to this SIH deployment:
+   docker compose -p lab -f compose.px4-sih.yml down
+   ```
+
+3. To reuse verified storage, keep `-p lab` and the same files on every command.
+   To switch to defaults, check `config` without `-p` first: a default project
+   may already exist. `-p` overrides `COMPOSE_PROJECT_NAME` (shell or `.env`),
+   which overrides the file default. Sharing an override can recreate collisions.
+   No data moves automatically. Reusing a volume does not select `resume`;
+   JSBSim only supports fresh starts.
+4. To roll back, run `down` for the new project with its matching files, restore
+   the previous files and select the old project explicitly. Keep both sets of
+   volumes; their histories are not merged.
 
 ## Troubleshooting
 

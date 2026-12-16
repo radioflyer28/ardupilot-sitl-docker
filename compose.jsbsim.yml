@@ -1,4 +1,6 @@
 # Default: one supervisor owns ArduCopter and the local JSBSim adapter.
+name: sitl-ardupilot-jsbsim
+
 services:
   sitl:
     image: ${ARDUCOPTER_JSBSIM_IMAGE:-ardupilot-sitl:qualify-4.6.3-jsbsim-local}

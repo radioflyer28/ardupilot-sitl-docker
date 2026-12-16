@@ -1,3 +1,5 @@
+name: sitl-px4-sih
+
 services:
   px4:
     image: ${PX4_SIH_IMAGE:?Set PX4_SIH_IMAGE to a relay-capable image built from this checkout}

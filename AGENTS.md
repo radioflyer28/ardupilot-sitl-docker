@@ -77,6 +77,9 @@
   inputs separate from `work/` and archived `history/`; never clear an unowned
   nonempty directory. Shared fresh/resume semantics must not imply identical
   ArduPilot and PX4 readiness capabilities.
+- Keep a distinct stable project `name` on each base Compose file. Overlays
+  inherit the base project. Preserve explicit project selection and existing
+  volume keys and mount layouts so operators can reach retained runs.
 - Keep Dockerfile COPY sources and `.dockerignore` allowlists aligned when adding
   runtime helpers; packaging tests must exercise installed entrypoints, not only
   mounted source helpers.
@@ -116,9 +119,8 @@ PR checks without firmware/image builds or live containers:
   `python3 -m json.tool configs/frames/arduplane-plane/vehicleinfo.json`
 - Line-ending edits: `git ls-files --eol -- '*.sh' '*.py' 'Dockerfile*' '*.yml'`
   must report no `i/crlf` or `w/crlf` entries.
-- Compose edits: `docker compose -f compose.sitl.yml config` and
-  `PX4_SIH_IMAGE=px4-sih:config-only docker compose -f compose.px4-sih.yml config`;
-  external physics: `docker compose -f compose.jsbsim.yml config`.
+- Compose edits: `python3 .github/check-compose.py` checks project and volume
+  isolation, mounts, overlays, project overrides and localhost/LAN bindings.
 - Live firmware/image/Compose qualification: use the opt-in commands and exact
   tested-version boundaries in `docs/RUNTIME_QUALIFICATION.md`.
 

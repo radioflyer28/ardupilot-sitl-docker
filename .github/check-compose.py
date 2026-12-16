@@ -1,0 +1,91 @@
+"""Check resolved Compose projects and mounts without starting containers."""
+
+import json
+import os
+import subprocess
+
+
+PROJECTS = {
+    "sitl": "sitl-ardupilot",
+    "jsbsim": "sitl-ardupilot-jsbsim",
+    "jsbsim-split": "sitl-ardupilot-jsbsim-split",
+    "px4-sih": "sitl-px4-sih",
+    "px4-jsbsim": "sitl-px4-jsbsim",
+    "px4-jsbsim-split": "sitl-px4-jsbsim-split",
+}
+
+
+def render(profile, address, *, overlay=None, env_project=None, cli_project=None):
+    env = dict(os.environ, PX4_SIH_IMAGE="px4-sih:config-only", SITL_BIND_ADDRESS=address,
+               JSBSIM_MODELS_DIR="/tmp/config-only-models", JSBSIM_MODEL="HeavyQuad")
+    env.pop("COMPOSE_PROJECT_NAME", None)
+    if env_project:
+        env["COMPOSE_PROJECT_NAME"] = env_project
+    cmd = ["docker", "compose", "--env-file", os.devnull, "-f", f"compose.{profile}.yml"]
+    if overlay:
+        cmd.extend(["-f", overlay])
+    if cli_project:
+        cmd.extend(["-p", cli_project])
+    return json.loads(subprocess.check_output(cmd + ["config", "--format", "json"], env=env))
+
+
+def expected_mounts(profile):
+    # (service, volume key, mount target, read-only)
+    if profile == "sitl":
+        return {(f"sitl-{i}", f"sitl-{i}-runs", "/home/ardupilot/runs", False) for i in range(3)}
+    if profile == "px4-sih":
+        return {("px4", "px4-runs", "/artifacts", False)}
+    if profile.startswith("px4-"):
+        vehicle, key, target = "px4", "px4-runs", "/home/px4/runs"
+    else:
+        vehicle, key, target = "sitl", "autopilot-runs", "/home/ardupilot/runs"
+    mounts = {(vehicle, key, target, False)}
+    if profile.endswith("-split"):
+        mounts.add(("physics", "physics-runs", "/physics", False))
+        mounts.add((vehicle, "physics-runs", "/physics", True))
+    return mounts
+
+
+def check_config(data, profile, project, address):
+    services = data["services"]
+    assert data["name"] == project, (profile, data["name"], project)
+    expected = expected_mounts(profile)
+    names = {key: volume["name"] for key, volume in data["volumes"].items()}
+    assert names == {key: f"{project}_{key}" for _, key, _, _ in expected}, (profile, names)
+    mounts = {(service, m["source"], m["target"], m.get("read_only", False))
+              for service, config in services.items() for m in config.get("volumes", [])
+              if m["type"] == "volume"}
+    assert mounts == expected, (profile, mounts, expected)
+    for service, _, target, _ in expected:
+        if target == "/physics":
+            continue
+        variable = "PX4_RUN_DIR" if service == "px4" else "SITL_RUN_DIR"
+        root = services[service]["environment"][variable]
+        assert root == ("/artifacts/run" if profile == "px4-sih" else target), (profile, root)
+    ports = [p for config in services.values() for p in config.get("ports", [])]
+    assert ports and all(p["host_ip"] == address for p in ports), (profile, address, ports)
+
+
+def main():
+    for address in ("127.0.0.1", "0.0.0.0"):
+        defaults = {p: render(p, address) for p in PROJECTS}
+        projects = {data["name"] for data in defaults.values()}
+        volumes = {v["name"] for data in defaults.values() for v in data["volumes"].values()}
+        assert (len(projects), len(volumes)) == (6, 10), (projects, volumes)
+        for profile, project in PROJECTS.items():
+            check_config(defaults[profile], profile, project, address)
+            overlay = None
+            if profile == "sitl":
+                overlay = "docker/compose.qualification.yml"
+            elif "jsbsim" in profile:
+                overlay = f"compose.{profile}-models.yml"
+            if overlay:
+                check_config(render(profile, address, overlay=overlay), profile, project, address)
+            for cli_project in (None, "legacy"):
+                data = render(profile, address, env_project="second", cli_project=cli_project)
+                check_config(data, profile, cli_project or "second", address)
+        print(f"{address}: {len(projects)} default projects, {len(volumes)} run volumes; overlays and overrides OK")
+
+
+if __name__ == "__main__":
+    main()

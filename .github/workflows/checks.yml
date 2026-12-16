@@ -67,23 +67,4 @@ jobs:
                   print(name)
           PY
       - name: Compose configuration only
-        run: |
-          docker compose -f compose.sitl.yml -f docker/compose.qualification.yml config --quiet
-          JSBSIM_MODELS_DIR=/tmp/config-only-models JSBSIM_MODEL=HeavyQuad docker compose -f compose.jsbsim.yml -f compose.jsbsim-models.yml config --quiet
-          JSBSIM_MODELS_DIR=/tmp/config-only-models JSBSIM_MODEL=HeavyQuad docker compose -f compose.jsbsim-split.yml -f compose.jsbsim-split-models.yml config --quiet
-          JSBSIM_MODELS_DIR=/tmp/config-only-models docker compose -f compose.px4-jsbsim.yml -f compose.px4-jsbsim-models.yml config --quiet
-          JSBSIM_MODELS_DIR=/tmp/config-only-models docker compose -f compose.px4-jsbsim-split.yml -f compose.px4-jsbsim-split-models.yml config --quiet
-          python3 - <<'PY'
-          import json
-          import os
-          import subprocess
-          for filename in ('compose.sitl.yml', 'compose.px4-sih.yml', 'compose.jsbsim.yml', 'compose.jsbsim-split.yml',
-                           'compose.px4-jsbsim.yml', 'compose.px4-jsbsim-split.yml'):
-              for address in ('127.0.0.1', '0.0.0.0'):
-                  env = dict(os.environ, PX4_SIH_IMAGE='px4-sih:config-only', SITL_BIND_ADDRESS=address)
-                  data = json.loads(subprocess.check_output(
-                      ['docker', 'compose', '-f', filename, 'config', '--format', 'json'], env=env))
-                  ports = [p for service in data['services'].values() for p in service.get('ports', [])]
-                  assert ports and all(p['host_ip'] == address for p in ports), (filename, address, ports)
-                  print(filename, address)
-          PY
+        run: python3 .github/check-compose.py

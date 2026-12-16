@@ -8,6 +8,8 @@ Owns GitHub Actions checks for this repository.
 
 - `workflows/checks.yml`: lightweight host regression, syntax, line-ending and
   configuration checks.
+- `check-compose.py`: render base files and overlays; verify project isolation,
+  vehicle and physics mounts, explicit project selection and host bindings.
 
 ## Local Contracts
 

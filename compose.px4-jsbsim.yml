@@ -1,4 +1,6 @@
 # Experimental combined PX4 + JSBSim deployment; see docs/PX4_JSBSIM.md for qualified scope.
+name: sitl-px4-jsbsim
+
 services:
   px4:
     image: ${PX4_JSBSIM_IMAGE:-px4-jsbsim:qualify-v1.16.0-local}

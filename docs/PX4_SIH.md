@@ -177,6 +177,10 @@ PX4 stores mission row 0 as an actual mission item, unlike ArduPilot's synthesiz
 home row. Use PX4-appropriate missions; upload acceptance does not prove safe flight.
 
 
+`compose.px4-sih.yml` defaults to project `sitl-px4-sih`. Keep it separate
+from PX4 JSBSim: SIH manages `/artifacts/run` inside its volume, not the volume
+root. See [project reuse](../README.md#reuse-an-existing-compose-project) for older runs.
+
 ## Networking
 
 PX4 SITL is UDP-oriented. `compose.px4-sih.yml` defaults to Docker bridge
