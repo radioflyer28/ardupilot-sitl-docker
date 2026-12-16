@@ -23,12 +23,15 @@ The files here are copied from `./ardupilot/Tools/autotest` and flattened so
 directory. Copy a bundle, edit the model JSON and `.parm` files, then mount the
 copy at `/configs`.
 
-Checked-in example bundles:
+Checked-in frame bundles (mount one directory at `/configs`):
 
-```text
-frames/arducopter-quad  ArduCopter quad params
-frames/arduplane-plane  ArduPlane plane params
-```
+| Bundle | `VEHICLE` | `FRAME` | Parameter file |
+| --- | --- | --- | --- |
+| [arducopter-quad](frames/arducopter-quad/) | `ArduCopter` | `quad` | `copter.parm` |
+| [arduplane-plane](frames/arduplane-plane/) | `ArduPlane` | `plane` | `plane.parm` |
+
+Use an image built for the selected vehicle. The full generated catalog has
+its own `configs/generated-frames/MANIFEST.md`.
 
 Checked-in runtime examples:
 

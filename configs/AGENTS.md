@@ -14,8 +14,8 @@ catalogs.
   full frame bundles.
 - `configs/generated-frames/`: ignored output from
   `scripts/populate-config-bundles.py`.
-- `configs/README.md` and `configs/frames/MANIFEST.md`: user-facing guidance
-  for bundle layout and generation.
+- `configs/README.md`: the checked-in bundle index and generation instructions.
+  The generator writes `MANIFEST.md` only in its selected output directory.
 
 
 ## Local Contracts

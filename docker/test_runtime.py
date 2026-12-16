@@ -14,7 +14,8 @@ import unittest
 from unittest.mock import patch
 
 import sitl_config
-from run_state import RunDirectory, atomic_json, healthcheck, px4_initializer
+from px4_supervisor import px4_initializer
+from run_state import RunDirectory, atomic_json, healthcheck
 
 HERE = Path(__file__).resolve().parent
 
@@ -292,11 +293,23 @@ class PackagingTests(unittest.TestCase):
         import fnmatch
         import shlex
         allowed = [line[1:] for line in (HERE.parent / ".dockerignore").read_text().splitlines() if line.startswith("!")]
-        for name in ("Dockerfile", "Dockerfile.px4-sih"):
-            for line in (HERE.parent / name).read_text().splitlines():
-                if line.startswith("COPY docker/"):
-                    for source in shlex.split(line)[1:-1]:
-                        self.assertTrue(any(fnmatch.fnmatchcase(source, pattern) for pattern in allowed), source)
+        for name in ("Dockerfile", "Dockerfile.jsbsim", "Dockerfile.px4-sih", "Dockerfile.px4-jsbsim"):
+            recipe = (HERE.parent / name).read_text().replace("\\\n", " ")
+            runtime = set()
+            for line in recipe.splitlines():
+                if not line.startswith("COPY "):
+                    continue
+                *sources, destination = shlex.split(line)[1:]
+                for source in sources:
+                    if not source.startswith("docker/"):
+                        continue
+                    self.assertTrue((HERE.parent / source).is_file(), source)
+                    self.assertTrue(any(fnmatch.fnmatchcase(source, pattern) for pattern in allowed), source)
+                    if destination.startswith("/usr/local/bin/"):
+                        runtime.add(source)
+            if name.startswith("Dockerfile.px4"):
+                self.assertTrue({"docker/run-px4-sih.sh", "docker/px4_supervisor.py",
+                                 "docker/run_state.py"} <= runtime, name)
 
     def test_installed_qualification_uses_image_entrypoint(self):
         qualifier = load("test_qualifier", "qualify-runtime.py")

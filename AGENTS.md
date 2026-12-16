@@ -1,97 +1,62 @@
-# DOX Framework
+# Working on SITL Docker images
 
-DOX is a highly performant `AGENTS.md` hierarchy installed here.
-Agents must follow DOX instructions across any edits.
+## Before editing (DOX)
 
+1. Run `git status --short --branch`. Identify existing user work and the paths
+   you expect to touch. Preserve unrelated changes, including untracked files.
+2. Read this file and every `AGENTS.md` from the root to each target in this
+   session. Follow the Child DOX Index recursively and check the actual directories.
+   Repeat when scope expands. These are binding contracts: the closest file controls
+   local details; no child may weaken DOX.
+3. Trace the affected workflow from its documented command through the relevant
+   script, Dockerfile, Compose file, entrypoint or helper and tests. Use `README.md`
+   for operator expectations and `docs/DESIGN.md` for rationale. Check the
+   implementation before treating an example or proposal as current behavior.
 
-## Core Contract
+## Change workflow
 
-- `AGENTS.md` files are binding work contracts for their subtrees.
-- Work products, source materials, instructions, records, assets, and durable
-  docs must stay understandable from the nearest applicable `AGENTS.md` plus
-  every parent `AGENTS.md` above it.
+- **Track the request.** Use the `todo` plugin for multi-step work and task lists.
+  Capture new requirements as they arrive. Keep one item in progress, mark it
+  complete only after verification, and record blockers instead of claiming success.
+  For audit work read `docs/2026-12-16_audit.md` §7 and the relevant finding.
+  Reference the milestone and finding ID (e.g. `M1 / F01`) in the task. Recheck
+  against HEAD; the dated audit is evidence, not a live checklist or authorization
+  to implement every proposal.
+- **Scope the change.** For a small fix state the expected result and check.
+  For changes spanning profiles, persistent state, defaults or public interfaces,
+  record a short plan in the existing task, issue or PR: problem, affected
+  profiles, proposed behavior, non-goals, compatibility, rollback and acceptance
+  checks. Clarify consequential choices before implementation. Keep one reviewable
+  change per task. Use `docs/FUTURE_WORK.md` for deferred work, not session progress.
+- **Reproduce and test.** For defects, capture the smallest failing command or
+  regression test first. Prefer a test at the interface users invoke. If a live
+  dependency is unavailable, state the limitation rather than claiming reproduction.
+- **Implement together.** Align defaults, packaging, examples and tests in the
+  same change. Share common behavior while keeping family-specific contracts
+  explicit. Leave unrelated refactors out. Treat review, audit and cleanup
+  assessments as read-only unless changes are requested.
+- **Keep tooling optional.** No OpenSpec workspace is required. Before adopting
+  a spec harness, propose a pilot on one cross-profile change and agree how it
+  replaces existing tracking. Do not install tooling or create parallel project
+  records without approval.
 
+## Docker work on a shared workstation
 
-## Read Before Editing
-
-1. Read the root `AGENTS.md`.
-2. Identify every file or folder you expect to touch.
-3. Walk from the repository root to each target path.
-4. Read every `AGENTS.md` found along each route.
-5. If a parent `AGENTS.md` lists a child `AGENTS.md` whose scope contains the
-   path, read that child and continue from there.
-6. Use the nearest `AGENTS.md` as the local contract and parent docs for
-   repo-wide rules.
-7. If docs conflict, the closer doc controls local work details, but no child
-   doc may weaken DOX.
-
-Do not rely on memory. Re-read the applicable DOX chain in the current session
-before editing.
-
-
-## Update After Editing
-
-Every meaningful change requires a DOX pass before the task is done.
-
-Update the closest owning `AGENTS.md` when a change affects:
-
-- purpose, scope, ownership, or responsibilities
-- durable structure, contracts, workflows, or operating rules
-- required inputs, outputs, permissions, constraints, side effects, or artifacts
-- user preferences about behavior, communication, process, organization, or
-  quality
-- `AGENTS.md` creation, deletion, move, rename, or index contents
-
-Update parent docs when parent-level structure, ownership, workflow, or child
-index changes. Update child docs when parent changes alter local rules. Remove
-stale or contradictory text immediately. Small edits that do not change behavior
-or contracts may leave docs unchanged, but the DOX pass still must happen.
-
-
-## Hierarchy
-
-- Root `AGENTS.md` is the DOX rail: project-wide instructions, global
-  preferences, durable workflow rules, and the top-level Child DOX Index.
-- Child `AGENTS.md` files own domain-specific instructions and their own Child
-  DOX Index.
-- Each parent explains what its direct children cover and what stays owned by
-  the parent.
-- The closer a doc is to the work, the more specific and practical it must be.
-
-
-## Child Doc Shape
-
-- Create a child `AGENTS.md` when a folder becomes a durable boundary with its
-  own purpose, rules, responsibilities, workflow, materials, or quality
-  standards.
-- Work Guidance must reflect the current standards of the project or user
-  instructions; if there are no specific standards or instructions yet, leave it
-  empty.
-- Verification must reflect an existing check; if no verification framework
-  exists yet, leave it empty and update it when one exists.
-
-Default section order:
-
-- Purpose
-- Ownership
-- Local Contracts
-- Work Guidance
-- Verification
-- Child DOX Index
-
-
-## Style
-
-- Keep docs concise, current, and operational.
-- Document stable contracts, not diary entries.
-- Put broad rules in parent docs and concrete details in child docs.
-- Prefer direct bullets with explicit names.
-- Do not duplicate rules across many files unless each scope needs a local
-  version.
-- Delete stale notes instead of explaining history.
-- Trim obvious statements, repeated rules, misplaced detail, and warnings for
-  risks that no longer exist.
-
+- For connection failures check `docker version` (Client **and** Server),
+  `docker context show` and `docker buildx inspect` in the user's shell. On WSL,
+  distinguish the Windows engine from per-distro integration. For derived builds,
+  check the exact base tag and builder before suggesting registry login.
+- Prefer config-only checks. Treat firmware builds, pulls, live runs, registry
+  pushes and machine-wide Docker/WSL changes as opt-in. Check ports, disk, local
+  tags and project names first. Do not overwrite user tags.
+- Isolate live checks with a unique Compose `-p`, free ports and a new ignored
+  output directory. Reuse the same project and file arguments for cleanup. Remove
+  only resources created by that check. Never prune shared Docker state or delete
+  user volumes to resolve an ownership error. Report cleanup failures.
+- Before removing apparently unused files, trace Docker `COPY`, entrypoints,
+  shell hooks, dynamic imports, tests, examples and documented external callers.
+  Distinguish generated output from source and retained evidence. A search with
+  no hits is not proof that deletion is safe.
 
 ## Project Contracts
 
@@ -117,10 +82,12 @@ Default section order:
   127 on a Windows/WSL clone with `core.autocrlf=true`.
 - Keep checked-in config bundles small and example-oriented. Use
   `scripts/populate-config-bundles.py` for full generated catalogs.
-- Keep the README user-facing. Put design rationale in `docs/DESIGN.md`,
-  research indexes in `docs/RESEARCH.md`, future work in
-  `docs/FUTURE_WORK.md`, release-facing history in `docs/CHANGELOG.md`, and
-  session history in `docs/SESSION_SUMMARY.md`.
+- Keep `README.md` a short operator path: prerequisites → build/load → start →
+  wait for health → connect → inspect → stop and retain data. Link to existing
+  references. Defer extensive new guides until the audit milestones are addressed.
+  Keep proposals out of current usage. Put rationale in `docs/DESIGN.md`,
+  research indexes in `docs/RESEARCH.md`, backlog in `docs/FUTURE_WORK.md`,
+  release notes in `docs/CHANGELOG.md` and session history in `docs/SESSION_SUMMARY.md`.
 
 
 ## Verification
@@ -128,7 +95,11 @@ Default section order:
 Use the narrowest relevant checks. `.github/workflows/checks.yml` runs host-only
 PR checks without firmware/image builds or live containers:
 
-- Dockerfile edits: `docker buildx build --check -f Dockerfile .`
+- README/examples: check local links, shell syntax, image prerequisites, paths,
+  tags, ports and matching start/stop commands. Render each affected Compose
+  project; verify volume names across profiles and both localhost/LAN settings.
+- Dockerfile edits: `docker buildx build --check -f Dockerfile .` with the
+  affected file. Account for possible base-image resolution before running.
 - Release script edits:
   `for script in scripts/*.sh; do bash -n "$script"; done`
 - Python helper edits:
@@ -148,18 +119,30 @@ PR checks without firmware/image builds or live containers:
 - Live firmware/image/Compose qualification: use the opt-in commands and exact
   tested-version boundaries in `docs/RUNTIME_QUALIFICATION.md`.
 
-Docker commands require Docker daemon access and may require escalation in
-sandboxed environments.
+Docker access may require permission. Separate host mocks, mounted helpers,
+installed images, Compose and real client results. Record exact firmware, image
+IDs and profiles for live checks. A pass at one level does not establish another.
 
+## DOX maintenance and closeout
 
-## Closeout
-
-1. Re-check changed paths against the DOX chain.
-2. Update nearest owning docs and any affected parents or children.
-3. Refresh every affected Child DOX Index.
-4. Remove stale or contradictory text.
-5. Run existing verification when relevant.
-6. Report any docs intentionally left unchanged and why.
+1. Every meaningful change requires a DOX pass. Recheck affected paths against
+   their contracts. Update the nearest owning `AGENTS.md` when scope, ownership,
+   structure, procedures, inputs, outputs, permissions, constraints, side effects,
+   artifacts, preferences or quality expectations change. Update parents and
+   children when their rules or indexes change, including DOX file moves, additions
+   and deletions. Remove stale or contradictory instructions.
+2. The root owns shared rules and preferences. Give each durable subtree with
+   distinct responsibilities or standards a child `AGENTS.md`. Explain direct
+   child ownership and what stays in the parent. The nearest file plus ancestors
+   must suffice to understand local work, materials, assets and records.
+3. Child sections in order: Purpose, Ownership, Local Contracts, Work Guidance,
+   Verification, Child DOX Index. Leave guidance or verification empty without
+   real standards or checks. Keep rules concise and operational, not a diary;
+   avoid duplication across levels.
+4. Verify every acceptance criterion. Run `git diff --check` and recheck the
+   working tree. Report paths changed, checks and results, skipped checks,
+   remaining risks, migration steps and which docs stayed unchanged and why.
+   Distinguish a workaround from a fixed defect. Commit or push only on request.
 
 
 ## User Preferences
@@ -180,8 +163,6 @@ sandboxed environments.
   `./ardupilot`; prefer existing upstream interfaces over an ArduPilot fork.
 - Keep generated SITL/GCS telemetry and runtime state out of commits through
   `.gitignore`; preserve intentional parameter/config inputs under `configs/`.
-- Keep the repo uncluttered. Prefer small checked-in examples plus generators
-  for large derived catalogs. RE: scripts/populate-config-bundles.py
 
 
 ## Child DOX Index
@@ -190,7 +171,7 @@ sandboxed environments.
 - `configs/AGENTS.md`: runtime SITL config bundles and generated catalog rules.
 - `docker/AGENTS.md`: runtime configuration, lifecycle/state, artifact upload
   helpers and regression/live qualification tests.
-- `docs/AGENTS.md`: design, research, backlog, and durable documentation rules.
+- `docs/AGENTS.md`: design, research, audit evidence, qualification and backlog.
 - `scripts/AGENTS.md`: build/export and config generation scripts.
 
 Root-owned files include `Dockerfile`, `Dockerfile.px4-sih`, `Dockerfile.jsbsim`,
@@ -199,3 +180,5 @@ Root-owned files include `Dockerfile`, `Dockerfile.px4-sih`, `Dockerfile.jsbsim`
 `compose.sitl.yml`, `compose.px4-sih.yml`, `Dockerfile.px4-jsbsim`,
 `compose.px4-jsbsim*.yml`, `env.list`, `.dockerignore`, `.gitattributes`, and
 `.gitignore`.
+Both split model overrides use the `physics` mount defined in
+`compose.jsbsim-split-models.yml`; keep the PX4 filename as a compatible entrypoint.

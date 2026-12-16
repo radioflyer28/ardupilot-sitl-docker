@@ -2,19 +2,11 @@
 
 ## Status and scope
 
-General design direction, not a universal implemented external-simulator
-interface. The repository has qualified ArduPilot/internal and PX4 SIH paths plus
-an experimental ArduCopter/JSBSim F450 adapter, simulator image and Compose path.
-See [ARDUCOPTER_JSBSIM.md](ARDUCOPTER_JSBSIM.md) for that narrower implementation
-and its qualification status. [PX4_JSBSIM.md](PX4_JSBSIM.md) covers the sibling
-PX4 simulator-MAVLink adapter, shared catalog and scoped installed flight checks.
-Host-only tests are not live firmware/FDM or flight qualification; other external
-backends remain proposed.
-
-Use this note for architecture, terminology, research implications and acceptance
-criteria. [EXTERNAL_SIMULATORS.md](EXTERNAL_SIMULATORS.md) owns the simulator
-catalog/support survey; [DESIGN.md](DESIGN.md) describes the current runtime;
-[FUTURE_WORK.md](FUTURE_WORK.md) owns the actionable backlog.
+This note describes the four profiles and design criteria for future integrations,
+not a universal simulator interface. See [Design](DESIGN.md) for current behavior,
+[ArduCopter + JSBSim](ARDUCOPTER_JSBSIM.md) and [PX4 + JSBSim](PX4_JSBSIM.md)
+for implemented adapters, [qualification](RUNTIME_QUALIFICATION.md) for tested
+versions and the [backlog](FUTURE_WORK.md) for proposed changes.
 
 ## Four logical runtime profiles, not necessarily four images
 
@@ -274,18 +266,9 @@ larger fleets are later qualification targets. Keep unsupported claims explicit.
 
 ## Starting recommendation and unresolved decisions
 
-The selected first implementation target is ArduCopter + one JSBSim quad-X via
-ArduPilot's JSON physics interface, with a project-owned adapter outside upstream.
-See [ARDUCOPTER_JSBSIM.md](ARDUCOPTER_JSBSIM.md) for the experimental implementation and
-[FUTURE_WORK.md](FUTURE_WORK.md) for delivery gates. This choice does not establish
-model validity or release compatibility. The broader selection guidance remains:
-
-- Evaluate JSBSim first if configurable fixed-wing dynamics is the immediate
-  goal; PX4 support is community-supported and release compatibility matters.
-- Evaluate modern Gazebo first if shared worlds, collisions, multi-vehicle
-  interactions or rich sensors are the immediate goal.
-- ArduCopter and PX4 now have separately qualified JSBSim adapters. Use that
-  evidence before generalizing; other backends still need their own experiments.
+Use the [simulator catalog](EXTERNAL_SIMULATORS.md#choosing-an-integration)
+to shortlist backends. The two JSBSim adapters provide separate evidence for
+specific releases and models; other pairings need their own experiments.
 
 Before adding another integration, choose the specific aircraft asset and pinned versions
 for the selected pairing; decide required fidelity, sensor set, initial-state behavior and

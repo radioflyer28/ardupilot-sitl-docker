@@ -8,12 +8,10 @@ Owns repository helper scripts for release builds and config bundle generation.
 
 ## Ownership
 
-- `build-release-image.sh`: builds one ArduPilot release image and either
-  exports it as a zstd-compressed Docker archive or pushes an OCI image with
-  zstd-compressed layers.
-- `build-px4-sih-image.sh`: builds one PX4 SIH image for a selected model and
-  PX4 release/ref, with the same archive/local/registry output modes and zstd
-  compression behavior as the ArduPilot release script.
+- `build-release-image.sh` and `build-px4-sih-image.sh`: public release commands.
+  Each owns its firmware ref, build targets, tags, archive stem and cache default.
+- `image-build.sh`: sourced shared Buildx cache, compression and output handling.
+  Keep `archive` (load and save), `local` (load only) and `registry` (push) consistent.
 - `populate-config-bundles.py`: generates mountable SITL config bundles from
   the local ArduPilot checkout.
 

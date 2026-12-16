@@ -85,8 +85,6 @@ This file tracks likely improvements. Keep design rationale in
   narrower target for more than `main`/`master`.
 - Tighten `PX4_SUBMODULE_PATHS` after real build results identify the minimum
   submodule set required for `px4_sitl_sih`.
-- Consider factoring shared image output/cache/archive helpers out of the
-  ArduPilot and PX4 build scripts if their behavior continues to converge.
 - Expand PX4 host-client networking coverage across platforms, offboard clients,
   and real LAN peers. Default Compose uses bridge networking with localhost
   publication; native host networking remains opt-in.

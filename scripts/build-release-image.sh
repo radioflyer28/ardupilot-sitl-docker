@@ -74,19 +74,9 @@ else
 fi
 
 image_repo="${IMAGE_REPO:-ardupilot-sitl}"
-image_output="${IMAGE_OUTPUT:-archive}"
-dockerfile="${DOCKERFILE:-Dockerfile}"
-output_dir="${OUTPUT_DIR:-dist/images}"
-cache_dir="${CACHE_DIR:-.buildx-cache}"
-zstd_level="${ZSTD_LEVEL:-3}"
-zstd_long="${ZSTD_LONG:-27}"
-
+source "$(dirname "${BASH_SOURCE[0]}")/image-build.sh"
 safe_version="$(printf '%s' "$version" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_.-' '-')"
 image_tag="${image_repo}:${target}-${version}"
-archive="${output_dir}/${image_repo}-${target}-${safe_version}.docker.tar.zst"
-
-mkdir -p "$output_dir"
-
 build_args=(
     --build-arg "ARDUPILOT_REF=${ardupilot_ref}"
     --build-arg "WAF_TARGET=${target}"
@@ -102,58 +92,5 @@ if [[ -n "${WAF_JOBS:-}" ]]; then
     build_args+=(--build-arg "WAF_JOBS=${WAF_JOBS}")
 fi
 
-cache_args=(
-    --cache-to "type=local,dest=${cache_dir},mode=max"
-)
-if [[ -f "${cache_dir}/index.json" ]]; then
-    cache_args=(--cache-from "type=local,src=${cache_dir}" "${cache_args[@]}")
-fi
-
-case "$image_output" in
-    archive)
-        output_args=(
-            --output "type=docker,compression=zstd,compression-level=${zstd_level},force-compression=true"
-        )
-        ;;
-    local)
-        output_args=(
-            --output "type=docker,compression=zstd,compression-level=${zstd_level},force-compression=true"
-        )
-        ;;
-    registry)
-        output_args=(
-            --output "type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=${zstd_level},force-compression=true"
-        )
-        ;;
-    *)
-        echo "Unsupported IMAGE_OUTPUT: $image_output. Expected archive, local, or registry" >&2
-        exit 2
-        ;;
-esac
-
-echo "Building ${image_tag} from ${ardupilot_ref}"
-docker buildx build -f "$dockerfile" \
-    "${build_args[@]}" \
-    "${cache_args[@]}" \
-    -t "$image_tag" \
-    "${output_args[@]}" .
-
-if [[ "$image_output" == "registry" ]]; then
-    echo "Pushed ${image_tag} with zstd-compressed OCI layers"
-    exit 0
-fi
-
-if [[ "$image_output" == "local" ]]; then
-    echo "Loaded ${image_tag} into the local Docker image store"
-    exit 0
-fi
-
-zstd_args=(-T0 "-${zstd_level}" "--long=${zstd_long}" -f)
-if [[ "$zstd_level" =~ ^[0-9]+$ ]] && (( zstd_level > 19 )); then
-    zstd_args=(--ultra "${zstd_args[@]}")
-fi
-
-echo "Exporting ${archive}"
-docker image save "$image_tag" | zstd "${zstd_args[@]}" -o "$archive"
-
-echo "Wrote ${archive}"
+build_image "${DOCKERFILE:-Dockerfile}" "${CACHE_DIR:-.buildx-cache}" \
+    "$image_tag" "${image_repo}-${target}-${safe_version}" "$ardupilot_ref" "${build_args[@]}"

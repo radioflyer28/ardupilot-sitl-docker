@@ -15,7 +15,9 @@ the images, plus host-only regression and opt-in Docker qualification tests.
 - `launch-sitl.py`: process-local upstream VehicleInfo overlay.
 - `sitl-terminal.py`: upstream terminal hook, vehicle output and exit monitoring.
 - `run_state.py`: exclusive owned state directories, atomic status, fresh/resume,
-  Linux subreaping and bounded process-group shutdown; PX4 initialization and supervision.
+  Linux subreaping and bounded process-group shutdown shared by both families.
+- `px4_supervisor.py`: PX4 initialization, supervision and health CLI invoked by
+  `run-px4-sih.sh`. Package both Python modules in both PX4 autopilot images.
 - `upload-plan-artifacts.py`: full mission/fence/rally parsing and MAVLink upload.
 - `px4-sih-entrypoint.sh`, `run-px4-sih.sh`: native PX4 env mapping and launch.
 - `px4-rc.mavlink`: PATH-sourced hook applying explicit SYSID before native links
@@ -56,7 +58,7 @@ the images, plus host-only regression and opt-in Docker qualification tests.
   timeout for Compose's subsequent stop signal; otherwise fail the physics run.
   `px4_jsbsim_runtime.py` prepares model-derived rotor/motor/clock parameters,
   verifies fresh matching physics identity, and integrates local/external physics
-  into `run_state.py`. Local physics lives under work/physics and shares bounded
+  into `px4_supervisor.py`. Local physics lives under work/physics and shares bounded
   shutdown. External physics is a single peer with a read-only status mount.
   `px4-rc.simulator` applies the generated contract before native simulator startup,
   without modifying PX4 files. The combined image defaults to JSBSim; selecting

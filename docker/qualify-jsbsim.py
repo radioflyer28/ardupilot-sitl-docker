@@ -157,7 +157,7 @@ def qualify(args):
         for name, image in (("autopilot", args.autopilot_image), ("simulator", simulator_image)):
             report[name] = json.loads(run(["docker", "image", "inspect", image]).stdout)[0]["Id"]
         report["installed_helpers"] = {}
-        autopilot_helpers = (["run-px4-sih.sh", "run_state.py", "px4_jsbsim_runtime.py", "px4-rc.simulator",
+        autopilot_helpers = (["run-px4-sih.sh", "run_state.py", "px4_supervisor.py", "px4_jsbsim_runtime.py", "px4-rc.simulator",
                               "px4-rc.mavlink", "px4-gcs-relay.py", "upload-plan-artifacts.py"] if px4 else
                              ["run-sitl.sh", "run-sitl.py", "sitl_config.py", "run_state.py",
                               "launch-sitl.py", "sitl-terminal.py", "upload-plan-artifacts.py"])

@@ -12,6 +12,21 @@ entries supersede earlier behavior. Use [README.md](../README.md) for current us
 
 ## Unreleased
 
+- Separated PX4 supervision from shared run storage. The managed entrypoint
+  remains `run-px4-sih.sh`; rebuild PX4 images to package `px4_supervisor.py`.
+
+- Moved the checked-in frame index from `configs/frames/MANIFEST.md` to
+  [configs/README.md](../configs/README.md). Generated manifests are unchanged.
+  [Research](RESEARCH.md) now links directly to the detailed notes and evidence.
+- Shared the release scripts' cache and export logic and the split JSBSim
+  catalog mount. Existing commands and filenames still work from the checkout.
+  Keep `scripts/image-build.sh` alongside the release scripts and both split
+  model override files together if copying them elsewhere.
+- Reorganized the README around a single-vehicle first run, explicit base image
+  checks, health before connection, and separate Compose project names for each
+  example. Existing volumes remain in their original projects; runtime defaults
+  have not changed.
+
 - Audited maintained documentation: corrected release-specific PX4 build/run
   examples, runtime-family scope, catalog-export permissions and stale design
   status; separated historical evidence from current instructions.

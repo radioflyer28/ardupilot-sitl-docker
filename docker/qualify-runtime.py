@@ -9,7 +9,6 @@ Results and container logs are retained beneath the selected artifact directory.
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys

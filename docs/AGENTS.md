@@ -9,6 +9,9 @@ Owns durable project documentation beyond quick user commands.
 ## Ownership
 
 - `DESIGN.md`: architecture, philosophy, trade-offs, and decision rationale.
+- `2026-12-16_audit.md`: historical findings and proposed milestones at `2d7e9ef`.
+  Keep the snapshot intact; cite finding IDs in change records and verify current
+  behavior before acting. `FUTURE_WORK.md` remains the live backlog.
 - `RESEARCH.md`: index of research notes and investigation status.
 - `INITIAL_STATE.md`: research and recommendations for SITL initial-state and
   runtime Lua support.

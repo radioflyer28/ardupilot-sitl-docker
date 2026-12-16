@@ -39,29 +39,18 @@ Additional options:
 
 ## Choosing an integration
 
-The first experimental pairing is ArduCopter + JSBSim F450 through a project-owned
-JSON-physics adapter, not the native fixed-wing-oriented JSBSim connector. It has
-combined and optional separate simulator packaging; see [ARDUCOPTER_JSBSIM.md](ARDUCOPTER_JSBSIM.md) for
-usage and exact qualification status. Catalog support does not establish that
-an arbitrary aircraft/release combination works. [PX4 + JSBSim](PX4_JSBSIM.md)
-now uses the same catalog through a separate simulator-MAVLink adapter; pinned
-v1.16.0 combined/split flight checks pass without rebuilding PX4.
+- For shared worlds, collisions, multi-vehicle interactions or rich sensors,
+  evaluate modern Gazebo. Each autopilot needs its own bridge and mappings.
+- For configurable aircraft dynamics, particularly fixed-wing models, evaluate
+  JSBSim. Check the intended release rather than inferring compatibility from
+  upstream support.
 
-- For a shared external-simulator *platform*, start by evaluating modern
-  Gazebo: both autopilots document integrations, but each needs its own bridge,
-  vehicle configuration, and actuator/sensor mappings.
-- For configurable aircraft flight dynamics, evaluate JSBSim; PX4 labels its
-  integration community-supported, so verify against the intended release.
-- Do not infer that a common FDM means a common wire protocol. ArduPilot's
-  generic JSON/UDP interface, PX4's simulator MAVLink API, and PX4's Gazebo
-  bridge are distinct. PX4 SIH instead runs internally over uORB; it is **not**
-  an external backend.
-- The primary Docker images package prebuilt ArduPilot SITL and PX4 SIH runtimes.
-  JSBSim supports combined and split images; other external stacks are not packaged. The PX4 SIH build intentionally skips their
-  dependencies (see [PX4 SIH runtime](PX4_SIH.md)). Running an external backend
-  requires the appropriate simulator, integration/build path, connectivity,
-  and matched model configuration; it is not enabled by selecting a different
-  SIH model environment variable.
+Only JSBSim is packaged here as an external backend. The experimental
+[ArduCopter](ARDUCOPTER_JSBSIM.md) and [PX4](PX4_JSBSIM.md) adapters share a
+model catalog but use different protocols. Changing a [PX4 SIH](PX4_SIH.md)
+model does not install an external simulator. See the [runtime profiles](RUNTIME_PROFILES.md)
+for integration requirements and [qualification results](RUNTIME_QUALIFICATION.md)
+for tested combinations.
 
 Sources and support-status starting points:
 [ArduPilot simulation overview](https://ardupilot.org/dev/docs/simulation-2.html),

@@ -1,4 +1,4 @@
-# Add to compose.jsbsim-split.yml for a read-only host-owned model catalog.
+# Shared read-only catalog for the physics service in both split deployments.
 services:
   physics:
     environment:

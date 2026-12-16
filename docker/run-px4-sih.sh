@@ -62,7 +62,7 @@ else
 fi
 
 if [ "${1:-}" = "--healthcheck" ]; then
-    exec python3 "${helper_dir}/run_state.py" --root "${run_dir}" --healthcheck
+    exec python3 "${helper_dir}/px4_supervisor.py" --root "${run_dir}" --healthcheck
 fi
 
 validation_args=()
@@ -70,7 +70,7 @@ if [ "${1:-}" = "--validate" ]; then
     validation_args=(--validate)
     shift
 fi
-exec python3 "${helper_dir}/run_state.py" \
+exec python3 "${helper_dir}/px4_supervisor.py" \
     --root "${run_dir}" --state "${SITL_STATE:-fresh}" \
     --stop-timeout "${SITL_STOP_TIMEOUT:-10}" "${validation_args[@]}" -- \
     "${build_path}/bin/px4" -i "${instance}" -d "${build_path}/etc" "$@"

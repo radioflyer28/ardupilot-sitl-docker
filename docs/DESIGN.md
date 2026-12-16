@@ -74,7 +74,8 @@ Build contracts:
   and detached checkout; raw commit IDs do not trigger a full-history clone.
 - `WAF_TARGET` selects one ArduPilot target; empty selects `WAF_ALL_TARGETS`.
 - `WAF_JOBS` controls build parallelism. BuildKit caches apt, pip, Gradle and
-  ccache. Release scripts export zstd archives or publish compressed OCI layers.
+  ccache. The release scripts share `scripts/image-build.sh` for Buildx cache
+  flags, local loads, zstd archive export and compressed OCI registry output.
 - Generated catalogs, build caches and image archives stay out of git.
 - PX4 model selection is runtime-only. Build target/directory defaults remain
   release-sensitive (`px4_sitl_sih` on newer main; `px4_sitl_default` for v1.16).
@@ -105,6 +106,8 @@ Responsibilities:
   output on container stdout/stderr and publishes vehicle process status.
 - `run_state.py`: exclusive run-directory ownership, fresh/resume state, atomic
   status records, Linux subreaping and bounded process-group shutdown.
+- `px4_supervisor.py`: PX4 initialization, relay and optional physics supervision,
+  using the same state and shutdown primitives as ArduPilot.
 - `upload-plan-artifacts.py`: mission/fence/rally parsing and MAVLink protocol.
 
 The upstream launcher still handles native frame behavior. The wrapper overlays

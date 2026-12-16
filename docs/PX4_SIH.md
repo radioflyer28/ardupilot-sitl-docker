@@ -14,8 +14,8 @@ V1 is implemented as a sibling image path:
   SIH images with the same output modes and zstd compression behavior as the
   ArduPilot release script.
 - `docker/px4-sih-entrypoint.sh` mirrors the ArduPilot entrypoint pattern.
-- `docker/run-px4-sih.sh` starts the prebuilt PX4 binary through the shared
-  `run_state.py` process/state wrapper, without invoking make.
+- `docker/run-px4-sih.sh` starts the prebuilt PX4 binary through
+  `px4_supervisor.py`, using shared `run_state.py` primitives without invoking make.
 
 The PX4 path is intentionally smaller than the ArduPilot path. It does not
 attempt to support shared scenario manifests yet, and it does not reuse
