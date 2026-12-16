@@ -100,6 +100,30 @@ checkout.
 
 ## Runtime Contract
 
+The release script's model sets the runtime image's `PX4_SIM_MODEL`, not a
+firmware build target. For example, `sihsim_airplane v1.16.0` produces
+`px4-sih:sihsim-airplane-v1.16.0` with `PX4_SIM_MODEL=sihsim_airplane`.
+A direct Dockerfile build without that argument defaults to `sihsim_quadx`.
+Selection does not qualify a model for a particular release.
+
+A nonempty `MODEL` wins over the container's `PX4_SIM_MODEL`. Direct `docker run`
+can replace the latter with `-e PX4_SIM_MODEL=...`. If both are empty, SIH
+falls back to `sihsim_quadx`. Compose forwards `MODEL` but not the host's
+`PX4_SIM_MODEL`; unset or empty `MODEL` leaves selection to the image.
+
+Older images may contain quad-X regardless of their tags. Older Compose files
+can also force quad-X. Set `MODEL` explicitly until both are updated. Check the
+image identity and environment and the rendered service before removing it:
+
+```bash
+docker image inspect "$PX4_SIH_IMAGE" --format '{{.Id}} {{json .Config.Env}}'
+docker compose -f compose.px4-sih.yml config
+```
+
+For rollback, restore the previous image and Compose file and keep `MODEL`
+explicit. Use separate projects when changing models rather than resuming
+another model's state.
+
 The PX4 wrapper keeps the same low-level env names where PX4 has a direct
 equivalent:
 
@@ -165,7 +189,10 @@ GPS/EKF, arming, or mission feasibility.
 
 `MISSION_FILE`, `FENCE_FILE`, and `RALLY_FILE` use the shared WPL/JSON parser;
 relative paths resolve against `SITL_CONFIG_DIR` (default `/configs`). Validation
-precedes state claiming and firmware launch. Omitted plans are not changed;
+precedes state claiming and firmware launch. Keep the configuration directory
+and each selected plan outside the run root, including symlink targets. Move
+inputs to a separate read-only mount rather than resetting retained storage.
+Omitted plans are not changed;
 selected empty files clear that type. `PLAN_UPLOAD_TIMEOUT` defaults to 60 seconds
 for the entire heartbeat/upload phase. `PLAN_UPLOAD_MASTER` can override transport,
 not the expected SYSID, component or autopilot family.

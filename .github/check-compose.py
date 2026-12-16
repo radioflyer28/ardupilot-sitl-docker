@@ -15,10 +15,14 @@ PROJECTS = {
 }
 
 
-def render(profile, address, *, overlay=None, env_project=None, cli_project=None):
+def render(profile, address, *, overlay=None, env_project=None, cli_project=None, model=None):
     env = dict(os.environ, PX4_SIH_IMAGE="px4-sih:config-only", SITL_BIND_ADDRESS=address,
                JSBSIM_MODELS_DIR="/tmp/config-only-models", JSBSIM_MODEL="HeavyQuad")
     env.pop("COMPOSE_PROJECT_NAME", None)
+    env.pop("MODEL", None)
+    env["PX4_SIM_MODEL"] = "sihsim_xvert"  # Must not leak into the container.
+    if model is not None:
+        env["MODEL"] = model
     if env_project:
         env["COMPOSE_PROJECT_NAME"] = env_project
     cmd = ["docker", "compose", "--env-file", os.devnull, "-f", f"compose.{profile}.yml"]
@@ -66,7 +70,17 @@ def check_config(data, profile, project, address):
     assert ports and all(p["host_ip"] == address for p in ports), (profile, address, ports)
 
 
+def check_px4_models():
+    for profile in ("px4-sih", "px4-jsbsim", "px4-jsbsim-split"):
+        for model in (None, "", "sihsim_airplane"):
+            data = render(profile, "127.0.0.1", model=model)
+            env = data["services"]["px4"]["environment"]
+            expected = (model or "") if profile == "px4-sih" else "jsbsim_quadrotor_x"
+            assert env.get("MODEL", "") == expected, (profile, model, env.get("MODEL"))
+            assert "PX4_SIM_MODEL" not in env, (profile, model)
+
 def main():
+    check_px4_models()
     for address in ("127.0.0.1", "0.0.0.0"):
         defaults = {p: render(p, address) for p in PROJECTS}
         projects = {data["name"] for data in defaults.values()}

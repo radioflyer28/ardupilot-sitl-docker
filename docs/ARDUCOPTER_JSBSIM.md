@@ -33,11 +33,15 @@ claims must remain tied to the recorded tests, not inferred from this design.
 ## Running the experimental integration
 
 Run commands from the repository root. Prerequisite: build/load `ardupilot-sitl:copter-4.6.3` using the existing release
-build workflow. Default to one combined image without replacing that release tag:
+build workflow. Stop if any check or build fails; do not connect to a previous
+run. Default to one combined image without replacing that release tag:
 
 ```bash
+base=ardupilot-sitl:copter-4.6.3
+scripts/check-jsbsim-base.sh ardupilot-jsbsim "$base" && \
 docker buildx build --target combined --load -f Dockerfile.jsbsim \
-  -t ardupilot-sitl:qualify-4.6.3-jsbsim-local .
+  --build-arg "ARDUPILOT_IMAGE=$base" \
+  -t ardupilot-sitl:qualify-4.6.3-jsbsim-local . && \
 docker compose -f compose.jsbsim.yml up -d --wait
 # Connect only after startup initialization releases the direct TCP endpoint:
 mavproxy.py --master=tcp:127.0.0.1:5760
@@ -97,16 +101,27 @@ containers/volumes. Reports go into a new empty output directory. Model-only tes
 are not flight qualification. `truth.jsonl` records state and motor PWM at 20 Hz;
 `model-manifest.json` records physical asset hashes.
 
+Before launching, `--print-effective-config` lists user and bundle files in
+`params`. Even when that list is empty, `resolution.generated` describes the
+mandatory `tmp/jsbsim.parm` settings and their final precedence. In the
+`preview` phase `model` awaits address resolution. The `launch` record in
+`effective-config.json` includes the resolved JSON address and appends the
+staged file to `params` exactly once.
+
 ## Optional two-container deployment
 
 Build independently packaged targets when separate updates/resource limits are
-useful. The same adapter/model code is used in both topologies:
+useful. Only the autopilot target needs the checked base. The simulator build
+can run independently. Both topologies use the same adapter and model code:
 
 ```bash
+base=ardupilot-sitl:copter-4.6.3
+scripts/check-jsbsim-base.sh ardupilot-jsbsim "$base" && \
 docker buildx build --target autopilot --load -f Dockerfile.jsbsim \
-  -t ardupilot-sitl:qualify-4.6.3-jsbsim-split .
+  --build-arg "ARDUPILOT_IMAGE=$base" \
+  -t ardupilot-sitl:qualify-4.6.3-jsbsim-split . && \
 docker buildx build --target simulator --load -f Dockerfile.jsbsim \
-  -t jsbsim:qualify-1.3.3-split .
+  -t jsbsim:qualify-1.3.3-split . && \
 docker compose -f compose.jsbsim-split.yml up -d --wait
 # Stop both containers before a fresh scenario:
 docker compose -f compose.jsbsim-split.yml down

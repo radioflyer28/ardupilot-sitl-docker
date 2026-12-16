@@ -8,7 +8,7 @@ services:
     environment:
       INSTANCE: 0
       SYSID: ${SYSID:-1}
-      MODEL: ${MODEL:-sihsim_quadx}
+      MODEL: ${MODEL:-}
       PX4_RUN_DIR: /artifacts/run
       PX4_GCS_RELAY: 1
       SITL_STATE: ${SITL_STATE:-fresh}

@@ -19,15 +19,19 @@ For older volumes, see [project reuse](../README.md#reuse-an-existing-compose-pr
 ## Build and run: one container
 
 The qualified local base is `px4-sih:qualify-v1.16.0-localhost`. To build your own
-base without overwriting existing release tags:
+base without overwriting existing release tags, use the following example.
+Stop if any build or check fails. The preflight checks only the local image
+store, not the firmware capabilities.
 
 ```bash
 IMAGE_OUTPUT=local IMAGE_REPO=px4-jsbsim-base \
   scripts/build-px4-sih-image.sh sihsim_quadx v1.16.0
 
+base=px4-jsbsim-base:sihsim-quadx-v1.16.0
+scripts/check-jsbsim-base.sh px4-jsbsim "$base" && \
 docker buildx build --target combined --load -f Dockerfile.px4-jsbsim \
-  --build-arg PX4_IMAGE=px4-jsbsim-base:sihsim-quadx-v1.16.0 \
-  -t px4-jsbsim:qualify-v1.16.0-local .
+  --build-arg "PX4_IMAGE=$base" \
+  -t px4-jsbsim:qualify-v1.16.0-local . && \
 docker compose -f compose.px4-jsbsim.yml up -d --wait
 mavproxy.py --master=udpout:127.0.0.1:18570
 # Stop containers; retain the named run volume.
@@ -49,12 +53,17 @@ separate from simulator traffic.
 
 ## Optional split deployment
 
+The base check applies to the autopilot target only. The simulator build can
+run independently.
+
 ```bash
+base=px4-jsbsim-base:sihsim-quadx-v1.16.0
+scripts/check-jsbsim-base.sh px4-jsbsim "$base" && \
 docker buildx build --target autopilot --load -f Dockerfile.px4-jsbsim \
-  --build-arg PX4_IMAGE=px4-jsbsim-base:sihsim-quadx-v1.16.0 \
-  -t px4-jsbsim:qualify-v1.16.0-split .
+  --build-arg "PX4_IMAGE=$base" \
+  -t px4-jsbsim:qualify-v1.16.0-split . && \
 docker buildx build --target simulator --load -f Dockerfile.px4-jsbsim \
-  -t px4-jsbsim:qualify-v1.16.0-physics .
+  -t px4-jsbsim:qualify-v1.16.0-physics . && \
 docker compose -f compose.px4-jsbsim-split.yml up -d --wait
 docker compose -f compose.px4-jsbsim-split.yml down
 ```
@@ -122,7 +131,11 @@ The project-owned `px4-rc.simulator` PATH hook applies the final model-derived
 rotor/motor configuration, SYSID, one IMU/magnetometer and `IMU_INTEG_RATE=400`
 before native simulator startup. These contract parameters override conflicting
 native/environment defaults; other PX4 parameters retain native behavior.
-`effective-config.json` records the enforced values.
+`--validate` reports `resolution.phase` as `preview` and describes the generated
+parameter script. `resolution.deferred` lists `physics_instance` and `parameters`:
+neither is available before the simulator reports its geometry. At `launch`,
+`effective-config.json` records the actual instance and enforced values with
+an empty deferred list. Older records may omit `resolution`.
 
 Readiness requires the expected initialized PX4 heartbeat, selected plans
 acknowledged, and fresh matching physics progress. It is not an arming or

@@ -125,7 +125,8 @@ RUN --mount=type=cache,target=/home/${USER_NAME}/.ccache,sharing=locked,uid=${US
         build_targets="${WAF_ALL_TARGETS}"; \
     fi \
     && ./waf configure --board sitl \
-    && for target in ${build_targets}; do ./waf -j "${WAF_JOBS}" "${target}"; done
+    && for target in ${build_targets}; do ./waf -j "${WAF_JOBS}" "${target}" || exit 1; done \
+    && printf '%s\n' "${build_targets}" > /home/${USER_NAME}/sitl-build-targets
 
 # Drop source-control metadata and transient build files before copying into
 # the runtime stage. The checked-out source and built SITL artifacts remain.
@@ -189,9 +190,11 @@ COPY --from=builder --chown=${USER_NAME}:${USER_NAME} /home/${USER_NAME}/ardupil
 COPY --from=builder --chown=${USER_NAME}:${USER_NAME} /home/${USER_NAME}/venv-ardupilot /home/${USER_NAME}/venv-ardupilot
 COPY --from=builder --chown=${USER_NAME}:${USER_NAME} /home/${USER_NAME}/.ardupilot_env /home/${USER_NAME}/.ardupilot_env
 COPY --from=builder --chown=${USER_NAME}:${USER_NAME} /home/${USER_NAME}/Micro-XRCE-DDS-Gen/scripts /home/${USER_NAME}/Micro-XRCE-DDS-Gen/scripts
+COPY --from=builder /home/${USER_NAME}/sitl-build-targets /usr/local/share/ardupilot-sitl/build-targets
 COPY docker/resolve-sitl-config.py /usr/local/bin/resolve-sitl-config.py
 COPY docker/upload-plan-artifacts.py /usr/local/bin/upload-plan-artifacts.py
-COPY docker/run-sitl.sh docker/run-sitl.py docker/sitl_config.py docker/run_state.py docker/launch-sitl.py docker/sitl-terminal.py /usr/local/bin/
+COPY docker/run-sitl.sh docker/run-sitl.py docker/sitl_config.py docker/run_state.py \
+    docker/runtime_capabilities.py docker/launch-sitl.py docker/sitl-terminal.py /usr/local/bin/
 COPY docker/ardupilot-entrypoint.sh /usr/local/bin/ardupilot_entrypoint.sh
 
 RUN printf '%s\n' \
@@ -220,8 +223,6 @@ ENV LAT=37.1971467
 ENV LON=-80.5780381
 ENV ALT=618
 ENV DIR=55
-ENV VEHICLE=ArduCopter
-ENV FRAME=quad
 ENV SPEEDUP=1
 ENV NO_MAVPROXY=1
 ENV SITL_CONFIG_DIR=/configs

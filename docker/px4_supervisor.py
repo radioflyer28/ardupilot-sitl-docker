@@ -13,7 +13,8 @@ import sys
 import time
 from types import SimpleNamespace
 
-from run_state import RunDirectory, enable_subreaper, healthcheck, stop_groups
+from run_state import RunDirectory, enable_subreaper, healthcheck, inside_run_root, stop_groups
+from runtime_capabilities import require_jsbsim
 
 
 def px4_initializer(args):
@@ -33,16 +34,24 @@ def px4_initializer(args):
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         raise ValueError("initialization timeout must be finite and positive")
     config_dir = Path(os.environ.get("SITL_CONFIG_DIR") or "/configs").resolve()
-    plans = uploader.selected_plans(SimpleNamespace(
-        config_dir=config_dir, mission=os.environ.get("MISSION_FILE"),
-        fence=os.environ.get("FENCE_FILE"), rally=os.environ.get("RALLY_FILE")))
+    if inside_run_root(config_dir, args.root):
+        raise ValueError(f"SITL_CONFIG_DIR must be outside the owned run directory: {config_dir}")
+    selected = SimpleNamespace(config_dir=config_dir)
+    for label in ("mission", "fence", "rally"):
+        key = label.upper() + "_FILE"
+        source = os.environ.get(key)
+        path = uploader.resolve_path(source, config_dir).resolve() if source else None
+        if path and inside_run_root(path, args.root):
+            raise ValueError(f"{key} must be outside the owned run directory: {path}")
+        setattr(selected, label, path)
+    plans = uploader.selected_plans(selected)
     master = args.master or f"udpin:127.0.0.1:{31000 + instance}"
     command = [sys.executable, str(helpers / "upload-plan-artifacts.py"),
                "--master", master, "--target-system", str(sysid), "--target-component", "1",
                "--autopilot", "px4", "--timeout", str(args.timeout), "--wait-ready",
                "--config-dir", str(config_dir)]
     for label, path, _items in plans:
-        command.extend(["--" + label, str(path.resolve())])
+        command.extend(["--" + label, str(path)])
     return command, sysid
 
 
@@ -78,11 +87,21 @@ def main():
         if relay_enabled not in ("0", "1"):
             raise ValueError("PX4_GCS_RELAY must be 0 or 1")
         physics_config = None
-        if (os.environ.get("DYNAMICS_BACKEND") or "internal") != "internal":
-            from px4_jsbsim_runtime import resolve, PhysicsSession
+        backend = os.environ.get("DYNAMICS_BACKEND") or "internal"
+        if backend not in ("internal", "jsbsim"):
+            raise ValueError("PX4 DYNAMICS_BACKEND must be internal or jsbsim")
+        if backend == "jsbsim":
+            require_jsbsim("PX4", os.environ)
+            try:
+                from px4_jsbsim_runtime import resolve, resolution, PhysicsSession
+            except ImportError as exc:
+                raise ValueError(f"Broken PX4 JSBSim installation; check integration dependencies: {exc}") from exc
             physics_config = resolve(args, sysid)
         if args.validate:
-            print(json.dumps({"family": "px4", "sysid": sysid, "physics": physics_config}, indent=2))
+            report = {"family": "px4", "sysid": sysid, "physics": physics_config}
+            if physics_config:
+                report["resolution"] = resolution(args.root)
+            print(json.dumps(report, indent=2))
             return 0
         enable_subreaper()
         with RunDirectory(Path(args.root).resolve(), args.state) as directory:

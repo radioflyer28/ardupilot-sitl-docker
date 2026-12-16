@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -224,6 +225,24 @@ def mavlink_connection(*args, **kwargs): return Connection()
         self.addCleanup(cleanup)
         return process
 
+    def test_sih_model_precedence(self):
+        output, env = self.native("exit 0")
+        for key in ("MODEL", "PX4_SIM_MODEL", "DYNAMICS_BACKEND"):
+            env.pop(key, None)
+        cases = [({}, "sihsim_quadx"),
+                 ({"MODEL": "", "PX4_SIM_MODEL": ""}, "sihsim_quadx"),
+                 ({"PX4_SIM_MODEL": "sihsim_airplane"}, "sihsim_airplane"),
+                 ({"MODEL": "", "PX4_SIM_MODEL": "sihsim_hexa"}, "sihsim_hexa"),
+                 ({"MODEL": "sihsim_quadx", "PX4_SIM_MODEL": "sihsim_airplane"}, "sihsim_quadx")]
+        for i, (selection, expected) in enumerate(cases):
+            with self.subTest(selection=selection):
+                root = output / str(i)
+                process = self.launch({**env, **selection, "PX4_RUN_DIR": str(root)})
+                _, stderr = process.communicate(timeout=5)
+                record = root / "work/native.txt"
+                self.assertTrue(record.exists(), stderr)
+                self.assertEqual(record.read_text().split("|")[1], expected)
+
     def test_native_env_mapping_and_owned_work_directory(self):
         output, env = self.native()
         process = self.launch(env)
@@ -245,6 +264,47 @@ def mavlink_connection(*args, **kwargs): return Connection()
         with patch.dict(os.environ, {"SYSID": "3", "INSTANCE": "2"}):
             with self.assertRaises(ValueError):
                 px4_initializer(SimpleNamespace(target_system=0, timeout=1, master=None))
+
+    def test_config_directory_must_be_outside_run(self):
+        root, env = self.native("exit 0")
+        for path in (root, root / "inputs"):
+            with self.subTest(path=path):
+                result = subprocess.run(["bash", HERE / "run-px4-sih.sh", "--validate"],
+                                        env={**env, "SITL_CONFIG_DIR": str(path)},
+                                        text=True, capture_output=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("SITL_CONFIG_DIR", result.stderr)
+                self.assertFalse(root.exists())
+        sibling = root.with_name(root.name + "-inputs")
+        sibling.mkdir()
+        subprocess.run(["bash", HERE / "run-px4-sih.sh", "--validate"], check=True,
+                       env={**env, "SITL_CONFIG_DIR": str(sibling)}, capture_output=True, timeout=5)
+        self.assertFalse(root.exists())
+
+    def test_plan_aliases_rejected_before_preparing_state(self):
+        root, env = self.native("exit 0")
+        with RunDirectory(root, "fresh"):
+            pass
+        (root / "history").mkdir()
+        examples = HERE.parent / "configs/examples/plan-artifacts"
+        (root / "work/plan.waypoints").write_text("QGC WPL 110\n")
+        (root / "tmp/fence.json").write_bytes((examples / "fences/simple-polygon.json").read_bytes())
+        (root / "history/rally.json").write_bytes((examples / "rally/recovery-points.json").read_bytes())
+        (self.cfg / "alias.json").symlink_to(root / "history/rally.json")
+        env["SITL_CONFIG_DIR"] = str(self.cfg)
+        def snapshot():
+            return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        before = snapshot()
+        for key, path in (("MISSION_FILE", str(root / "work/plan.waypoints")),
+                          ("FENCE_FILE", "../px4-run/tmp/fence.json"), ("RALLY_FILE", "alias.json")):
+            for state in ("fresh", "resume"):
+                with self.subTest(key=key, state=state):
+                    process = self.launch({**env, key: path, "SITL_STATE": state})
+                    _, err = process.communicate(timeout=5)
+                    self.assertNotEqual(process.returncode, 0)
+                    self.assertIn(key, err)
+                    self.assertIn("outside", err)
+                    self.assertEqual(snapshot(), before)
 
     def test_malformed_plan_fails_before_run_directory_creation(self):
         output, env = self.native()
@@ -288,7 +348,223 @@ def mavlink_connection(*args, **kwargs): return Connection()
             os.kill(int((output / "work/native.pid").read_text()), 0)
 
 
+class DeploymentTests(Fixture):
+    """Run only the helpers copied into each autopilot stage, without source imports."""
+
+    def layout(self, recipe):
+        import shlex
+        dest = self.root / recipe
+        dest.mkdir()
+        for line in (HERE.parent / recipe).read_text().replace("\\\n", " ").splitlines():
+            if not line.startswith("COPY "):
+                continue
+            *sources, target = shlex.split(line)[1:]
+            if target.startswith("/usr/local/bin/"):
+                for source in sources:
+                    if source.startswith("docker/"):
+                        shutil.copy(HERE.parent / source, dest)
+        return dest
+
+    def check(self, layout, *, error=None, flag="--validate", **overrides):
+        run = self.root / "run"
+        env = {"PATH": os.defpath, "HOME": str(self.root), **self.env,
+               "DYNAMICS_BACKEND": "jsbsim", "PX4_SIM_MODEL": "jsbsim_quadrotor_x",
+               "JSBSIM_PYTHON": sys.executable, **overrides}
+        flags = [flag] if flag else []
+        if (layout / "px4_supervisor.py").exists():
+            args = [layout / "px4_supervisor.py", "--root", run, *flags, "--", "/bin/false"]
+        else:
+            args = [layout / "run-sitl.py", *flags]
+        result = subprocess.run([sys.executable, "-B", *args], cwd=layout, env=env,
+                                text=True, capture_output=True, timeout=5)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(run.exists(), result.stderr)
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_base_diagnostics(self):
+        for recipe in ("Dockerfile", "Dockerfile.px4-sih"):
+            base = self.layout(recipe)
+            with self.subTest(recipe=recipe):
+                self.check(base, DYNAMICS_BACKEND="internal")
+                self.check(base, DYNAMICS_BACKEND="typo", error="DYNAMICS_BACKEND")
+                self.check(base, JSBSIM_DEPLOYMENT="typo", error="JSBSIM_DEPLOYMENT")
+                self.check(base, error="combined")
+                self.check(base, error="combined", flag=None)
+                if recipe == "Dockerfile":
+                    self.check(base, error="combined", flag="--print-effective-config")
+                    self.check(base, JSBSIM_DEPLOYMENT="external", JSBSIM_PYTHON="/absent")
+                else:
+                    self.check(base, JSBSIM_DEPLOYMENT="external", error="PX4 JSBSim")
+
+    def test_derived_components_and_broken_dependency(self):
+        for recipe in ("Dockerfile.jsbsim", "Dockerfile.px4-jsbsim"):
+            layout = self.layout(recipe)
+            with self.subTest(recipe=recipe):
+                self.check(layout)
+                self.check(layout, JSBSIM_PYTHON="/absent", error="JSBSIM_PYTHON")
+                self.check(layout, JSBSIM_DEPLOYMENT="external", JSBSIM_PYTHON="/absent")
+                if recipe == "Dockerfile.px4-jsbsim":
+                    adapter = layout / "px4_jsbsim_adapter.py"
+                    adapter.unlink()
+                    self.check(layout, error="combined")
+                    self.check(layout, JSBSIM_DEPLOYMENT="external")
+                    shutil.copy(HERE / adapter.name, layout)
+                (layout / "jsbsim_adapter.py").write_text("import nonexistent_sitl_dependency\n")
+                self.check(layout, error="nonexistent_sitl_dependency")
+
+
+class ImageDefaultTests(Fixture):
+    vehicles = {"plane": ("ArduPlane", "plane", "arduplane"),
+                "rover": ("Rover", "rover", "ardurover"),
+                "sub": ("ArduSub", "vectored", "ardusub"),
+                "copter": ("ArduCopter", "quad", "arducopter")}
+
+    def setUp(self):
+        super().setUp()
+        for vehicle, frame, binary in self.vehicles.values():
+            self.stock[vehicle] = {"default_frame": frame, "frames": {
+                frame: {"waf_target": f"bin/{binary}"}, "alternate": {"waf_target": f"bin/{binary}"}}}
+        self.loader = self.ap / "Tools/autotest/pysim/vehicleinfo.py"
+        self.loader.write_text(f"class VehicleInfo:\n    options = {self.stock!r}\n")
+        self.targets = self.root / "build-targets"
+        self.binary.unlink()
+
+    def preview(self, *args, error=None, **env):
+        with patch.object(sitl_config, "BUILD_TARGETS", self.targets), \
+                patch.dict(os.environ, {**self.env, **env}, clear=True), \
+                patch.object(sys, "argv", ["run-sitl.py", "--print-effective-config", *args]), \
+                patch("sys.stdout", new=io.StringIO()) as out, patch("sys.stderr", new=io.StringIO()) as err:
+            result = runner.main()
+        self.assertFalse((self.root / "run").exists())
+        if error:
+            self.assertEqual(result, 1)
+            self.assertIn(error, err.getvalue())
+        else:
+            self.assertEqual(result, 0, err.getvalue())
+            return json.loads(out.getvalue())
+
+    def test_single_target_preview_and_launcher(self):
+        for target, (vehicle, frame, name) in self.vehicles.items():
+            with self.subTest(target=target):
+                self.targets.write_text(target + "\n")
+                binary = self.binary.with_name(name)
+                binary.touch(mode=0o755)
+                config = self.preview()
+                self.assertEqual(config["binary"], str(binary))
+                args = sitl_config.sim_arguments(config, self.root / "work")
+                self.assertEqual(args[1:5], ["--vehicle", vehicle, "--frame", frame])
+                binary.unlink()
+
+    def test_metadata_and_overrides(self):
+        self.targets.write_text("plane\n")
+        self.stock["ArduPlane"]["default_frame"] = "alternate"
+        self.loader.write_text(f"class VehicleInfo:\n    options = {self.stock!r}\n")
+        plane = self.binary.with_name("arduplane")
+        self.preview(error="bin/arduplane")
+        plane.touch(mode=0o644)
+        self.preview(error="not executable")
+        plane.chmod(0o755)
+        self.assertEqual(self.preview()["frame"], "alternate")
+        self.assertEqual(self.preview(FRAME="plane")["frame"], "plane")
+        self.preview(VEHICLE="ArduCopter", FRAME="quad", error="bin/arducopter")
+        override = self.preview("-v", "ArduPlane", "-f", "alternate", VEHICLE="ArduCopter", FRAME="quad")
+        self.assertEqual(override["frame"], "alternate")
+        self.binary.touch(mode=0o755)
+        self.assertEqual(self.preview(VEHICLE="ArduCopter")["frame"], "quad")
+        for targets in ("copter plane rover sub", None):
+            if targets:
+                self.targets.write_text(targets)
+            else:
+                self.targets.unlink()
+            config = self.preview()
+            self.assertEqual((config["vehicle"], config["frame"]), ("ArduCopter", "quad"))
+
+    def test_release_arguments_and_builder_record(self):
+        script = HERE.parent / "scripts/build-release-image.sh"
+        docker = self.root / "docker"
+        docker.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$0.args"\n')
+        docker.chmod(0o755)
+        env = {"PATH": f"{self.root}:{os.defpath}", "IMAGE_OUTPUT": "local",
+               "CACHE_DIR": str(self.root), "OUTPUT_DIR": str(self.root)}
+        for target in self.vehicles:
+            subprocess.run([script, target, "4.6.3"], env=env, check=True, capture_output=True)
+            args = (self.root / "docker.args").read_text().splitlines()
+            self.assertEqual(args[args.index("-t") + 1], f"ardupilot-sitl:{target}-4.6.3")
+            self.assertEqual(args[args.index(f"WAF_TARGET={target}") - 1], "--build-arg")
+
+        builder, runtime = (HERE.parent / "Dockerfile").read_text().split(" AS runtime\n")
+        self.assertNotRegex(runtime, r"ENV (VEHICLE|FRAME)=")
+        self.assertIn(f"COPY --from=builder /home/${{USER_NAME}}/sitl-build-targets {sitl_config.BUILD_TARGETS}", runtime)
+        # Run the Dockerfile's target selection and record with a fake Waf, not a firmware build.
+        waf = self.root / "waf"
+        waf.write_text('#!/bin/sh\nif [ "$1" = -j ]; then echo "$3" >> built; fi\n')
+        waf.chmod(0o755)
+        selection = builder[builder.index('if [ -n "${WAF_TARGET}"'):].split("\n\n")[0]
+        selection = selection.replace('/home/${USER_NAME}/', './')
+        defaults = "copter plane rover sub"
+        self.assertIn(f'ARG WAF_ALL_TARGETS="{defaults}"', builder)
+        for one, many in [*((t, defaults) for t in self.vehicles), ("", "plane"), ("", defaults)]:
+            with self.subTest(one=one, many=many):
+                subprocess.run(["bash", "-c", selection], cwd=self.root, check=True,
+                               env={**env, "WAF_TARGET": one, "WAF_ALL_TARGETS": many, "WAF_JOBS": "2"})
+                built = self.root / "built"
+                record = self.root / "sitl-build-targets"
+                self.assertEqual(built.read_text().split(), (one or many).split())
+                self.assertEqual(record.read_text().split(), built.read_text().split())
+                built.unlink()
+                record.unlink()
+
+
 class PackagingTests(unittest.TestCase):
+    def test_sih_model_is_a_runtime_default(self):
+        recipe = (HERE.parent / "Dockerfile.px4-sih").read_text()
+        builder, runtime = recipe.split(" AS runtime\n")
+        self.assertIn("ARG PX4_SIM_MODEL=sihsim_quadx", runtime.splitlines())
+        self.assertNotIn("PX4_SIM_MODEL", builder)
+        self.assertLess(runtime.index("ARG PX4_SIM_MODEL="), runtime.index("ENV PX4_SIM_MODEL="))
+        self.assertEqual([line for line in runtime.splitlines() if line.startswith("ENV PX4_SIM_MODEL=")],
+                         ["ENV PX4_SIM_MODEL=${PX4_SIM_MODEL}"])
+        self.assertIn("ENV MODEL=", runtime.splitlines())
+        derived = (HERE.parent / "Dockerfile.px4-jsbsim").read_text()
+        autopilot, combined = derived.split(" AS autopilot\n")[1].split(" AS combined\n")
+        self.assertIn('ENV PX4_SIM_MODEL=""', autopilot)
+        self.assertNotIn("PX4_SIM_MODEL", combined)
+
+    def test_sih_release_model_contract(self):
+        script = HERE.parent / "scripts/build-px4-sih-image.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("docker", "zstd"):
+                mock = root / name
+                mock.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$0.args"\n')
+                mock.chmod(0o755)
+            env = {"PATH": f"{root}:{os.defpath}", "OUTPUT_DIR": tmp, "CACHE_DIR": tmp}
+            docker_args, zstd_args = root / "docker.args", root / "zstd.args"
+            invalid = subprocess.run([script, "unknown", "main"], env=env, capture_output=True, text=True)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertIn("Unsupported PX4 SIH model", invalid.stderr)
+            self.assertFalse(docker_args.exists())
+            for model in ("sihsim_quadx", "sihsim_airplane", "sihsim_hexa", "sihsim_xvert",
+                          "sihsim_standard_vtol", "sihsim_rover_ackermann"):
+                for ref, target, directory in (("v1.16.0", "px4_sitl", "px4_sitl_default"),
+                                               ("main", "px4_sitl_sih", "px4_sitl_sih")):
+                    with self.subTest(model=model, ref=ref):
+                        subprocess.run([script, model, ref], env=env, capture_output=True, check=True)
+                        args = docker_args.read_text().splitlines()
+                        suffix = f"{model.replace('_', '-')}-{ref}"
+                        self.assertEqual(args[args.index("-t") + 1], f"px4-sih:{suffix}")
+                        for arg in (f"PX4_SIM_MODEL={model}", f"PX4_REF={ref}",
+                                    f"PX4_BUILD_TARGET={target}", f"PX4_BUILD_DIR={directory}"):
+                            self.assertEqual(args[args.index(arg) - 1], "--build-arg")
+                        self.assertIn(str(root / f"px4-sih-{suffix}.docker.tar.zst"),
+                                      zstd_args.read_text().splitlines())
+                        docker_args.unlink()
+                        zstd_args.unlink()
+
     def test_runtime_copy_sources_are_in_build_context(self):
         import fnmatch
         import shlex
@@ -307,6 +583,7 @@ class PackagingTests(unittest.TestCase):
                     self.assertTrue(any(fnmatch.fnmatchcase(source, pattern) for pattern in allowed), source)
                     if destination.startswith("/usr/local/bin/"):
                         runtime.add(source)
+            self.assertIn("docker/runtime_capabilities.py", runtime, name)
             if name.startswith("Dockerfile.px4"):
                 self.assertTrue({"docker/run-px4-sih.sh", "docker/px4_supervisor.py",
                                  "docker/run_state.py"} <= runtime, name)
@@ -393,23 +670,42 @@ while True: time.sleep(1)
         package = self.root / "pymavlink"
         package.mkdir()
         (package / "__init__.py").write_text("")
-        (package / "mavutil.py").write_text('''from types import SimpleNamespace
-mavlink = SimpleNamespace(MAV_AUTOPILOT_INVALID=8)
+        (package / "mavutil.py").write_text('''import os, time
+from types import SimpleNamespace
+mavlink = SimpleNamespace(MAV_AUTOPILOT_INVALID=8, MAV_AUTOPILOT_ARDUPILOTMEGA=3,
+                          MAV_MISSION_TYPE_MISSION=0, MAV_MISSION_ACCEPTED=0)
 class Heartbeat:
-    autopilot = 3
     system_status = 3
     def get_srcSystem(self): return 1
     def get_srcComponent(self): return 1
 class Connection:
-    def wait_heartbeat(self, **kw): return Heartbeat()
+    def __init__(self):
+        self.mav = self
+        self.source_system, self.source_component = 255, 190
+        self.families = os.environ.get("FAKE_FAMILIES", "3").split(",")
+    def wait_heartbeat(self, **kw):
+        time.sleep(.01)
+        heartbeat = Heartbeat()
+        heartbeat.autopilot = int(self.families[0])
+        if len(self.families) > 1: self.families.pop(0)
+        self.last = heartbeat.autopilot
+        return heartbeat
+    def mission_count_send(self, *args):
+        assert self.last == 3, "upload before matching heartbeat"
+    def recv_match(self, **kw):
+        return SimpleNamespace(get_srcSystem=lambda: 1, get_srcComponent=lambda: 1,
+                               get_type=lambda: "MISSION_ACK", type=0)
     def close(self): pass
-def mavlink_connection(*args, **kwargs): return Connection()
+def mavlink_connection(master, **kwargs):
+    assert master == os.environ.get("PLAN_UPLOAD_MASTER", "tcp:127.0.0.1:5760")
+    return Connection()
 ''')
         if fail_upload:
             (package / "mavutil.py").write_text('raise ImportError("injected transport failure")\n')
-        env = {**os.environ, **self.env, "PYTHONPATH": str(self.root), "PLAN_UPLOAD_TIMEOUT": "3", "SITL_STOP_TIMEOUT": "0.3",
+        env = {**os.environ, **self.env, "PYTHONPATH": str(self.root),
+               "PLAN_UPLOAD_TIMEOUT": self.env.get("PLAN_UPLOAD_TIMEOUT", "3"), "SITL_STOP_TIMEOUT": "0.3",
                "SITL_HEALTH_FILE": str(self.root / "health.json"),
-               "FAKE_VEHICLE_COMMAND": "sleep 0.5; exit 7" if exit_early else "exec sleep 60"}
+               "FAKE_VEHICLE_COMMAND": "sleep 0.5; exit 7" if exit_early else 'echo $$ > "$TMPDIR/vehicle.pid"; exec sleep 60'}
         process = subprocess.Popen([sys.executable, str(HERE / "run-sitl.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.clean_process, process)
         return process
@@ -447,6 +743,34 @@ def mavlink_connection(*args, **kwargs): return Connection()
         self.assertFalse(healthcheck(self.root / "run"))
         with self.assertRaises(ProcessLookupError):
             os.kill(child_pid, 0)
+
+    def test_wrong_family_never_ready_without_plans(self):
+        self.env.update(FAKE_FAMILIES="12", PLAN_UPLOAD_TIMEOUT="1")
+        process = self.setup_fake_vehicle()
+        root = self.root / "run"
+        deadline = time.monotonic() + 5
+        while process.poll() is None and time.monotonic() < deadline:
+            self.assertFalse(healthcheck(root))
+            time.sleep(.03)
+        stdout, stderr = process.communicate(timeout=1)
+        self.assertEqual(process.returncode, 1, stdout + stderr)
+        self.assertNotIn("run-sitl: ready", stdout)
+        self.assertEqual(json.loads((root / "status.json").read_text())["state"], "failed")
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((root / "tmp/vehicle.pid").read_text()), 0)
+
+    def test_override_waits_for_family_before_selected_plan(self):
+        (self.cfg / "empty.waypoints").write_text("QGC WPL 110\n")
+        self.env.update(FAKE_FAMILIES="12,3", PLAN_UPLOAD_MASTER="tcp:127.0.0.1:19999",
+                        MISSION_FILE="empty.waypoints")
+        process = self.setup_fake_vehicle()
+        deadline = time.monotonic() + 4
+        while not healthcheck(self.root / "run") and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(.02)
+        process.terminate()
+        stdout, stderr = process.communicate(timeout=5)
+        self.assertIn("uploaded 0 mission item(s)", stdout, stderr)
+        self.assertIn("run-sitl: ready", stdout, stderr)
 
     def test_failed_initializer_fails_run(self):
         process = self.setup_fake_vehicle(fail_upload=True)

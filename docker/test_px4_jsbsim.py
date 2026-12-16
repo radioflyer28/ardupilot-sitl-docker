@@ -2,6 +2,7 @@
 import math
 import json
 import random
+import subprocess
 import sys
 import struct
 import tempfile
@@ -114,6 +115,42 @@ class PX4ManagedPhysicsTests(unittest.TestCase):
                        {"JSBSIM_STATUS_FILE": str(self.root/"run/status.json")}):
             with self.assertRaises(ValueError):
                 resolve(self.args, 1, {**env, **change})
+
+    def test_preview_and_handshake_reports(self):
+        root = Path(self.args.root)
+        for deployment in ("external", "local"):
+            with self.subTest(deployment=deployment):
+                env = {**self.env, "JSBSIM_DEPLOYMENT": deployment, "SYSID": "17",
+                       "SITL_CONFIG_DIR": str(self.root / "config")}
+                if deployment == "external":
+                    env["JSBSIM_STATUS_FILE"] = str(self.root / "peer/status.json")
+                target = root / deployment
+                result = subprocess.run([sys.executable, Path(__file__).with_name("px4_supervisor.py"),
+                                         "--root", target, "--validate", "--", "false"],
+                                        env=env, text=True, capture_output=True, check=True)
+                self.assertFalse(target.exists())
+                preview = json.loads(result.stdout)
+                self.assertEqual(preview["sysid"], 17)
+                report = preview["resolution"]
+                self.assertEqual(report["phase"], "preview")
+                self.assertEqual(set(report["deferred"]), {"physics_instance", "parameters"})
+                self.assertNotIn("parameters", preview)
+                config = preview["physics"]
+                with RunDirectory(target, "fresh") as directory:
+                    status = Path(config["status_file"])
+                    status.parent.mkdir(parents=True)
+                    atomic_json(status, {"state": "listening", "updated": time.time(), "instance_id": "peer-1",
+                                         "backend": "jsbsim", "protocol": "px4-mavlink", "model": "F450",
+                                         "sysid": 17, "location": config["location"], "rotors": self.rotors})
+                    with patch("px4_jsbsim_runtime.subprocess.Popen", return_value=SimpleNamespace(poll=lambda: None)):
+                        child_env = PhysicsSession(config, directory, []).prepare(lambda: False)
+                    actual = json.loads((target / "effective-config.json").read_text())
+                    self.assertEqual(actual["resolution"], {**report, "phase": "launch", "deferred": []})
+                    self.assertEqual(actual["physics_instance"], "peer-1")
+                    self.assertEqual(actual["parameters"], parameters(self.rotors, 17))
+                    self.assertEqual(child_env["PX4_JSBSIM_PARAMS"], report["generated"]["path"])
+                    script = Path(child_env["PX4_JSBSIM_PARAMS"]).read_text().splitlines()
+                    self.assertCountEqual(script, [f"param set {k} {v} || return 1" for k, v in actual["parameters"].items()])
 
     def test_parameters_and_local_model_handoff(self):
         config = resolve(self.args, 17, self.env)

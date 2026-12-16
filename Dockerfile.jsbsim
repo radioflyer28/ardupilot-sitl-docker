@@ -18,7 +18,7 @@ RUN install -d -m 0755 -o ardupilot -g ardupilot /home/ardupilot/runs
 USER ardupilot
 COPY --chmod=755 docker/ardupilot-entrypoint.sh /usr/local/bin/ardupilot_entrypoint.sh
 COPY --chmod=755 docker/run-sitl.sh /usr/local/bin/run-sitl.sh
-COPY --chmod=755 docker/run-sitl.py docker/sitl_config.py docker/run_state.py \
+COPY --chmod=755 docker/run-sitl.py docker/sitl_config.py docker/run_state.py docker/runtime_capabilities.py \
     docker/launch-sitl.py docker/sitl-terminal.py docker/upload-plan-artifacts.py \
     docker/jsbsim_adapter.py docker/qualify-jsbsim-model.py /usr/local/bin/
 ENV JSBSIM_DEPLOYMENT=external

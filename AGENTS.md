@@ -67,6 +67,9 @@
   runtimes. ArduPilot SITL is the mature primary path; PX4 is a sibling family
   with SIH and experimental JSBSim paths. Runtime images run SITL; they do not
   rebuild the autopilot after startup.
+- Record the effective ArduPilot Waf targets outside the upstream tree in the
+  runtime image. Do not mask single-target defaults with fixed vehicle/frame
+  environment values. `env.list` intentionally selects Copter/quad.
 - Treat `./ardupilot` as an external checkout. Do not edit it unless the user
   explicitly asks for upstream ArduPilot changes. It contains its own
   `AGENTS.md`.

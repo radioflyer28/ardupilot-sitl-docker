@@ -11,6 +11,7 @@ import time
 
 from jsbsim_adapter import validate_selection
 from run_state import atomic_json
+from runtime_capabilities import jsbsim_deployment
 
 HELPERS = Path(__file__).resolve().parent
 
@@ -43,9 +44,7 @@ def resolve(args, sysid, env=None):
             or not 0 <= location[3] <= 360):
         raise ValueError("PX4 JSBSim home lies outside supported ranges")
     root = Path(args.root).resolve()
-    deployment = env.get("JSBSIM_DEPLOYMENT") or "local"
-    if deployment not in ("local", "external"):
-        raise ValueError("JSBSIM_DEPLOYMENT must be local or external")
+    deployment = jsbsim_deployment(env)
     model = env.get("JSBSIM_MODEL") or "F450"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", model):
         raise ValueError("invalid JSBSIM_MODEL")
@@ -55,7 +54,7 @@ def resolve(args, sysid, env=None):
         if env.get("JSBSIM_HOST") or env.get("JSBSIM_STATUS_FILE"):
             raise ValueError("local physics does not accept host/status overrides")
         if not Path(python).is_file() or not os.access(python, os.X_OK):
-            raise ValueError(f"missing physics Python: {python}")
+            raise ValueError(f"Local JSBSim requires executable JSBSIM_PYTHON={python}; use the combined image or set an executable path")
         python = str(Path(python).absolute())  # retain venv symlink identity
         validate_selection(source, model)
         if source:
@@ -97,6 +96,15 @@ def parameters(rotors, sysid):
         result[f"PWM_MAIN_FUNC{i}"] = 100+i if i <= 4 else 0
     return result
 
+
+def resolution(root, *, launched=False):
+    """Describe the parameter script without requiring simulator geometry at preflight."""
+    return {
+        "phase": "launch" if launched else "preview",
+        "generated": {"path": str(Path(root).resolve() / "tmp/jsbsim-parameters.sh"),
+                      "source": "simulator rotor geometry and PX4 settings"},
+        "deferred": [] if launched else ["physics_instance", "parameters"],
+    }
 
 class PhysicsSession:
     def __init__(self, config, directory, processes):
@@ -152,7 +160,8 @@ class PhysicsSession:
             time.sleep(.05)
         self.instance_id = status["instance_id"]
         contract = parameters(status["rotors"], config["sysid"])
-        script = self.directory.root/"tmp/jsbsim-parameters.sh"
+        report = resolution(self.directory.root, launched=True)
+        script = Path(report["generated"]["path"])
         script.write_text("".join(f"param set {key} {value} || return 1\n" for key, value in contract.items()))
         env = dict(os.environ, PX4_JSBSIM_PARAMS=str(script))
         if config["deployment"] == "local":
@@ -161,7 +170,7 @@ class PhysicsSession:
             env["PX4_SIM_HOSTNAME"] = config["host"]
         atomic_json(self.directory.root/"effective-config.json", {
             "family": "px4", "physics": config, "physics_instance": self.instance_id,
-            "parameters": contract})
+            "parameters": contract, "resolution": report})
         return env
 
     def ready(self):

@@ -13,6 +13,25 @@ from pathlib import Path
 import shlex
 import sys
 
+from run_state import inside_run_root
+from runtime_capabilities import require_jsbsim
+
+
+BUILD_TARGETS = Path("/usr/local/share/ardupilot-sitl/build-targets")
+TARGET_VEHICLES = {"copter": "ArduCopter", "plane": "ArduPlane", "rover": "Rover", "sub": "ArduSub"}
+
+
+def image_defaults():
+    """Return the built vehicle and an optional fixed frame for fleet images."""
+    try:
+        targets = BUILD_TARGETS.read_text().split()
+    except FileNotFoundError:
+        # Older images and source-only helpers use the original parser defaults.
+        return "ArduCopter", None
+    if len(targets) == 1 and targets[0] in TARGET_VEHICLES:
+        return TARGET_VEHICLES[targets[0]], None
+    return "ArduCopter", "quad"
+
 
 class ConfigError(ValueError):
     pass
@@ -84,7 +103,7 @@ def parser(env):
     p.add_argument("--validate", action="store_true")
     p.add_argument("--print-effective-config", action="store_true")
     p.add_argument("--healthcheck", action="store_true")
-    p.add_argument("-v", "--vehicle", default=env.get("VEHICLE") or "ArduCopter")
+    p.add_argument("-v", "--vehicle", default=env.get("VEHICLE") or None)
     p.add_argument("-f", "--frame", default=env.get("FRAME") or None)
     p.add_argument("-I", "--instance", default=env.get("INSTANCE") or "0")
     p.add_argument("--sysid", default=env.get("SYSID") or "1")
@@ -137,10 +156,10 @@ def resolve(argv=None, env=None):
         if not isinstance(overrides, dict):
             raise ConfigError("vehicleinfo: expected object")
     info = merge_vehicleinfo(stock, overrides)
-    vehicle = args.vehicle
+    vehicle, default_frame = (args.vehicle, None) if args.vehicle is not None else image_defaults()
     if vehicle not in info:
         raise ConfigError(f"unknown vehicle: {vehicle}")
-    frame = args.frame or info[vehicle].get("default_frame")
+    frame = args.frame or default_frame or info[vehicle].get("default_frame")
     if not isinstance(frame, str) or frame not in info[vehicle]["frames"]:
         raise ConfigError(f"unknown frame: {vehicle}/{frame}; provide a bundle entry for custom frames")
     frame_info = info[vehicle]["frames"][frame]
@@ -241,9 +260,10 @@ def resolve(argv=None, env=None):
             raise ConfigError("JSBSim requires fresh state and SPEEDUP=1")
         if args.model or scripts.is_dir() or lua:
             raise ConfigError("JSBSim owns MODEL and physical initial state; custom MODEL/Lua is unsupported")
-        deployment = env.get("JSBSIM_DEPLOYMENT") or "local"
-        if deployment not in ("local", "external"):
-            raise ConfigError("JSBSIM_DEPLOYMENT must be local or external")
+        try:
+            deployment = require_jsbsim("ArduCopter", env)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
         local = deployment == "local"
         if local and (env.get("JSBSIM_HOST") or env.get("JSBSIM_STATUS_FILE")):
             raise ConfigError("local JSBSim owns its loopback host and status path; remove external overrides")
@@ -260,7 +280,10 @@ def resolve(argv=None, env=None):
         physics = {"backend": "jsbsim", "model": aircraft, "host": host, "status_file": str(status),
                    "deployment": deployment}
         if local:
-            from jsbsim_adapter import validate_selection
+            try:
+                from jsbsim_adapter import validate_selection
+            except ImportError as exc:
+                raise ConfigError(f"Broken local JSBSim installation; check adapter dependencies: {exc}") from exc
             catalog = Path(env["JSBSIM_MODEL_DIR"]).resolve() if env.get("JSBSIM_MODEL_DIR") else None
             if catalog and (catalog.is_relative_to(run_dir) or run_dir.is_relative_to(catalog)):
                 raise ConfigError("JSBSIM_MODEL_DIR and owned run root must be separate")
@@ -268,6 +291,8 @@ def resolve(argv=None, env=None):
             python_path = Path(env.get("JSBSIM_PYTHON") or "/opt/jsbsim-venv/bin/python3")
             if not python_path.is_absolute():
                 python_path = config_dir / python_path
+            if not python_path.is_file():
+                raise ConfigError(f"Local JSBSim requires JSBSIM_PYTHON={python_path}; use the combined image or set an executable path")
             file_path(str(python_path), config_dir, "JSBSIM_PYTHON")
             # Keep the venv symlink path: resolving it would bypass pyvenv.cfg.
             python = str(python_path.absolute())
@@ -277,9 +302,9 @@ def resolve(argv=None, env=None):
         model = "JSON:" + host  # resolved to an IPv4 address immediately before launch
     plan_paths = {k: file_path(env[k], config_dir, k) if env.get(k) else None for k in ("MISSION_FILE", "FENCE_FILE", "RALLY_FILE")}
     for source in [str(config_dir), str(scripts), str(binary), bundle_path, model_file, lua, *params, *plan_paths.values()]:
-        if source and Path(source).resolve().is_relative_to(run_dir):
+        if source and inside_run_root(source, run_dir):
             raise ConfigError("configuration inputs must be outside the owned run directory")
-    return {
+    config = {
         "version": 1, "validate": args.validate, "print_effective_config": args.print_effective_config,
         "root": str(root), "config_dir": str(config_dir), "run_dir": str(run_dir), "state": args.state,
         "vehicle": vehicle, "frame": frame, "model": model, "binary": str(binary),
@@ -293,6 +318,22 @@ def resolve(argv=None, env=None):
         "plans": plan_paths,
         "health_file": env.get("SITL_HEALTH_FILE") or "/tmp/ardupilot-sitl-active.json",
     }
+    if physics:
+        # This ordered layer is also the source for the launch-time parameter file.
+        config["resolution"] = {
+            "phase": "preview", "deferred": ["model"],
+            "generated": {
+                "path": str(run_dir / "tmp/jsbsim.parm"), "precedence": "last",
+                "parameters": {
+                    "FRAME_CLASS": 1, "FRAME_TYPE": 1, "SIM_RATE_HZ": 800,
+                    "SERVO1_FUNCTION": 33, "SERVO2_FUNCTION": 34,
+                    "SERVO3_FUNCTION": 35, "SERVO4_FUNCTION": 36,
+                    "MOT_PWM_MIN": 1000, "MOT_PWM_MAX": 2000,
+                    "AHRS_EKF_TYPE": 3, "EK3_ENABLE": 1,
+                },
+            },
+        }
+    return config
 
 
 def sim_arguments(config, work):

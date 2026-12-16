@@ -73,12 +73,21 @@ Build contracts:
 - `ARDUPILOT_REF` accepts a tag, branch or exact commit through shallow fetch
   and detached checkout; raw commit IDs do not trigger a full-history clone.
 - `WAF_TARGET` selects one ArduPilot target; empty selects `WAF_ALL_TARGETS`.
+  The builder records that same list in the image at
+  `/usr/local/share/ardupilot-sitl/build-targets`, outside the upstream tree.
+  For a single standard target the resolver selects its vehicle and uses the
+  merged vehicle metadata for the frame. Multi-target images keep Copter/quad;
+  for a custom list without Copter, select a built vehicle explicitly. The
+  resolver still checks the executable. It never infers intent from a tag or
+  substitutes another vehicle. Older images may set both fields in `Config.Env`.
 - `WAF_JOBS` controls build parallelism. BuildKit caches apt, pip, Gradle and
   ccache. The release scripts share `scripts/image-build.sh` for Buildx cache
   flags, local loads, zstd archive export and compressed OCI registry output.
 - Generated catalogs, build caches and image archives stay out of git.
-- PX4 model selection is runtime-only. Build target/directory defaults remain
-  release-sensitive (`px4_sitl_sih` on newer main; `px4_sitl_default` for v1.16).
+- PX4 firmware compilation is model-independent. The SIH release model sets the
+  image's `PX4_SIM_MODEL` default; a nonempty `MODEL` overrides it at launch.
+  Build target/directory defaults remain release-sensitive (`px4_sitl_sih` on
+  newer main; `px4_sitl_default` for v1.16).
 - PX4 initializes only selected SIH-relevant submodules, not external simulator
   stacks. See `PX4_SIH.md` for the version and dependency rationale.
 
@@ -148,6 +157,15 @@ flags, multiple-vehicle/peripheral launch and UDP transport. `PROXY`/`-m` accept
 only output, logfile and streamrate options. Advanced upstream operation is an
 explicit debug-shell path outside managed guarantees.
 
+### Deployment capabilities
+
+Check the selected deployment against installed helper files before importing
+optional physics modules. Internal dynamics do not require JSBSim. ArduCopter
+can use an independent JSON simulator without the local adapter. PX4 external
+physics still requires its integration helpers and startup hook. Local physics
+requires the matching adapter and an executable physics interpreter. These
+checks do not certify firmware support or installed wheels.
+
 ## State and artifact ownership
 
 ArduPilot run-root precedence is `--use-dir` / `SITL_RUN_DIR`, then
@@ -162,6 +180,12 @@ Each root contains:
 - `status.json`: lifecycle state plus supervisor timestamp.
 - ArduPilot and PX4/JSBSim additionally record `effective-config.json`; temporary
   staging and process-monitor files remain owned by their respective runners.
+
+JSBSim reports add `resolution` to the existing JSON rather than creating more
+snapshots. `phase` distinguishes `preview` from `launch`, `generated` describes
+the backend layer, and `deferred` lists fields pending startup. A preview does
+not stage files or contact physics. Launch records describe inputs supplied to
+the process, not firmware readback. Older records may lack this object.
 
 Run roots must be empty or carry the runner's ownership marker. An exclusive
 file lock prevents concurrent reuse. The runner rejects unowned nonempty roots
@@ -197,8 +221,8 @@ for reuse and rollback.
 
 ArduPilot defaults to direct TCP (`NO_MAVPROXY=1`). Readiness requires:
 
-- an initialized autopilot heartbeat from configured `SYSID`, component 1,
-  beyond UNINIT/BOOT/CALIBRATING (boot heartbeats can precede mission storage);
+- an ArduPilot heartbeat from configured `SYSID`, component 1, beyond
+  UNINIT/BOOT/CALIBRATING, even with no plans or a custom `PLAN_UPLOAD_MASTER`;
 - accepted uploads for every selected plan;
 - a running vehicle and launcher process.
 

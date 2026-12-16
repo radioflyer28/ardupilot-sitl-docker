@@ -161,6 +161,7 @@ def qualify(args):
                               "px4-rc.mavlink", "px4-gcs-relay.py", "upload-plan-artifacts.py"] if px4 else
                              ["run-sitl.sh", "run-sitl.py", "sitl_config.py", "run_state.py",
                               "launch-sitl.py", "sitl-terminal.py", "upload-plan-artifacts.py"])
+        autopilot_helpers.append("runtime_capabilities.py")
         physics_helpers = ["jsbsim_adapter.py", "run_state.py"] + (["px4_jsbsim_adapter.py"] if px4 else [])
         for image, prefix, names in (
             (args.autopilot_image, "/usr/local/bin", autopilot_helpers),

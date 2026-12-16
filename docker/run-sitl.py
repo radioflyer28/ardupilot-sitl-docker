@@ -119,15 +119,12 @@ def run(config):
                 atomic_json(config["health_file"], {"run_dir": str(directory.root)})
                 stage_scripts(config, directory.work)
                 if config.get("physics"):
-                    # The physical model requires this fixed motor/output contract.
-                    # Append last so a user parameter layer cannot silently remap it.
-                    parameters = directory.root / "tmp/jsbsim.parm"
-                    parameters.write_text("FRAME_CLASS 1\nFRAME_TYPE 1\nSIM_RATE_HZ 800\n"
-                                          "SERVO1_FUNCTION 33\nSERVO2_FUNCTION 34\n"
-                                          "SERVO3_FUNCTION 35\nSERVO4_FUNCTION 36\n"
-                                          "MOT_PWM_MIN 1000\nMOT_PWM_MAX 2000\n"
-                                          "AHRS_EKF_TYPE 3\nEK3_ENABLE 1\n")
+                    # Keep the mandatory layer last, after all user parameters.
+                    layer = config["resolution"]["generated"]
+                    parameters = Path(layer["path"])
+                    parameters.write_text("".join(f"{key} {value}\n" for key, value in layer["parameters"].items()))
                     config["params"] = [*config["params"], str(parameters)]
+                    config["resolution"].update(phase="launch", deferred=[])
                 effective = directory.root / "effective-config.json"
                 atomic_json(effective, config)
                 env = dict(os.environ, SITL_RITW_TERMINAL=str(HELPERS / "sitl-terminal.py"),
@@ -146,7 +143,8 @@ def run(config):
                 processes.append(launcher)
                 upload_command = [sys.executable, str(HELPERS / "upload-plan-artifacts.py"),
                                   "--master", config["master"], "--target-system", str(config["sysid"]),
-                                  "--target-component", "1", "--timeout", str(config["timeout"]), "--wait-ready"]
+                                  "--target-component", "1", "--autopilot", "ardupilot",
+                                  "--timeout", str(config["timeout"]), "--wait-ready"]
                 for name, path in config["plans"].items():
                     if path:
                         upload_command.extend(["--" + name.removesuffix("_FILE").lower(), path])

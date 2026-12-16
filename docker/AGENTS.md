@@ -12,6 +12,8 @@ the images, plus host-only regression and opt-in Docker qualification tests.
 - `sitl_config.py`, `resolve-sitl-config.py`: side-effect-free configuration,
   effective-config output and managed CLI contracts.
 - `run-sitl.py`: ArduPilot staging, supervision, initialization and readiness.
+- `runtime_capabilities.py`: check selected JSBSim helper requirements before
+  optional imports. Package in all autopilot stages, not simulator-only stages.
 - `launch-sitl.py`: process-local upstream VehicleInfo overlay.
 - `sitl-terminal.py`: upstream terminal hook, vehicle output and exit monitoring.
 - `run_state.py`: exclusive owned state directories, atomic status, fresh/resume,
@@ -23,6 +25,7 @@ the images, plus host-only regression and opt-in Docker qualification tests.
 - `px4-rc.mavlink`: PATH-sourced hook applying explicit SYSID before native links
   and adding a private initialization link; no upstream mutation.
 - `test_runtime.py`, `test_px4_relay.py`, `test_jsbsim.py`: host-only standard-library regression tests.
+- `test_build_preflight.py`: fake Docker CLI and documented JSBSim build gates.
 - `jsbsim_adapter.py`: project-owned JSON physics adapter for pinned JSBSim quad-X;
   packaged F450 is default. `JSBSIM_MODEL` selects a name from a read-only native
   aircraft/engine catalog (`JSBSIM_MODEL_DIR`); copy only the chosen aircraft and
@@ -82,19 +85,27 @@ the images, plus host-only regression and opt-in Docker qualification tests.
   unsupported managed options.
 - Emit integer SPEEDUP arguments for the upstream sim_vehicle release parser;
   reject fractional multipliers during preflight rather than at firmware launch.
+- For ArduPilot, prefer CLI over environment over image build targets. For one
+  built vehicle, resolve its default frame via merged vehicle metadata. Never
+  select another vehicle to work around a missing executable.
 - Resolve CLI scalar overrides before deriving paths or ports. Validate the
   binary, selected files and full plan syntax before any staging/launch.
 - Preserve native inputs: MODEL, mounted vehicleinfo, parameter files and Lua.
   Relative bundle metadata paths resolve against its JSON directory; direct
   artifact references resolve against SITL_CONFIG_DIR.
+- JSBSim preview reports must distinguish generated and deferred settings
+  without staging files. Derive launch records from the actual staged values.
 - Parameter order: native defaults, bundle files, PARAM_FILES JSON array,
   PARAM_FILE, repeated CLI --add-param-file. Later values win.
+- Validate resolved config directories and selected plan paths outside the
+  managed root in both families, before claiming state or launching children.
 - Use one owned work directory per vehicle. Reject unowned nonempty roots and
   concurrent reuse. Fresh archives previous work; resume retains vehicle state.
   Replace scripts on every run; explicit LUA_SCRIPT wins by basename.
 - Mission/fence/rally use separate MAVLink plan types, not a Lua preload helper.
   Empty selected plans clear; omitted plans do not. Validate before connecting,
-  verify target SYSID/component, honor retries and require accepted ACKs within
+  require the managed autopilot family and target SYSID/component even with no
+  plans, honor retries and require accepted ACKs within
   one bounded initialization deadline.
 - Keep dry-run parsing independent of pymavlink on the host.
 - Wait for a target heartbeat beyond UNINIT/BOOT/CALIBRATING before uploads;
@@ -109,6 +120,8 @@ the images, plus host-only regression and opt-in Docker qualification tests.
   Direct TCP is a startup single-client handoff; private MAVProxy initialization
   ports are 20000 + INSTANCE, separate from SITL serial ports.
 - PX4 keeps native MODEL, INSTANCE, home, speedup and optional SYSID mappings.
+  SIH uses nonempty MODEL, then PX4_SIM_MODEL from the container, then quad-X.
+  Keep the image default out of firmware compilation and separate from JSBSim.
   Its private UDP link targets loopback, using local 30000 + INSTANCE and peer 31000 + INSTANCE;
   native GCS/offboard links remain separate. PX4's listener still binds all
   interfaces; this is accepted for the intended office/LAN deployment, not a

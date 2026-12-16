@@ -12,6 +12,30 @@ entries supersede earlier behavior. Use [README.md](../README.md) for current us
 
 ## Unreleased
 
+- Rebuilt single-target ArduPilot images default to their built vehicle and
+  packaged frame instead of always selecting Copter/quad. Use managed preview
+  rather than inspecting `VEHICLE` and `FRAME` in image metadata. Explicit
+  selections, release tags and the Copter fleet example are unchanged.
+
+- JSBSim configuration reports now describe generated settings and identify
+  values deferred until startup. Existing JSON keys and filenames remain.
+
+- Unsupported JSBSim selections now identify the required image or interpreter
+  before startup instead of reporting an optional module import failure.
+
+- JSBSim build examples check the active Docker engine, builder and exact local
+  base before building. `scripts/check-jsbsim-base.sh` never builds or pulls.
+
+- PX4 now rejects configuration directories and selected plans inside managed
+  run storage before startup. Point them at separate, read-only inputs.
+
+- Managed ArduPilot runs now require an ArduPilot heartbeat before plan upload
+  or readiness. Check the selected endpoint if a mismatched family times out.
+
+- PX4 SIH release images now default to the selected model instead of always
+  using quad-X. Rebuild and use the updated Compose file, or set `MODEL`
+  explicitly while upgrading. Existing tags and archive names are unchanged.
+
 - **Breaking default:** The six Compose deployments now use distinct project
   names instead of the checkout directory. Existing data stays in its original
   volumes. Use the original `-p` and files to [reuse a matching project](../README.md#reuse-an-existing-compose-project).

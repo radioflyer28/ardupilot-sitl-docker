@@ -1,5 +1,8 @@
 """Standard-library protocol tests; real model tests are explicitly opt-in."""
 import json
+import os
+import subprocess
+from unittest.mock import patch
 import time
 import sys
 from pathlib import Path
@@ -72,6 +75,53 @@ class ManagedConfigTests(Fixture):
     def setUp(self):
         super().setUp()
         self.env["JSBSIM_DEPLOYMENT"] = "external"
+
+    def test_generated_layer_preview_and_launch(self):
+        self.assertNotIn("resolution", self.resolve())
+        user = self.cfg / "input.parm"
+        user.write_text("FRAME_CLASS 2\n")
+        for deployment in ("local", "external"):
+            for params in ([], [str(user)]):
+                with self.subTest(deployment=deployment, params=params):
+                    root = self.root / f"{deployment}-{len(params)}"
+                    env = dict(self.env, SITL_RUN_DIR=str(root), SITL_HEALTH_FILE=str(self.root / "health"),
+                               DYNAMICS_BACKEND="jsbsim", JSBSIM_DEPLOYMENT=deployment,
+                               JSBSIM_PYTHON=sys.executable, PARAM_FILE=str(user) if params else "")
+                    with patch.object(runner.socket, "gethostbyname") as dns, patch.object(runner.subprocess, "Popen") as child:
+                        config = self.resolve(**env)
+                        dns.assert_not_called()
+                        child.assert_not_called()
+                    result = subprocess.run([sys.executable, runner.HELPERS / "resolve-sitl-config.py"],
+                                            env={**env, "PATH": os.defpath}, capture_output=True, text=True, check=True)
+                    preview = json.loads(result.stdout)
+                    self.assertFalse(root.exists())
+                    self.assertEqual(preview["params"], params)
+                    report = preview["resolution"]
+                    self.assertEqual(report["phase"], "preview")
+                    self.assertEqual(report["deferred"], ["model"])
+                    generated = report["generated"]
+                    self.assertEqual(generated["precedence"], "last")
+                    self.assertEqual(generated["parameters"]["FRAME_CLASS"], 1)
+                    self.assertEqual(generated["parameters"]["SIM_RATE_HZ"], 800)
+                    # Stop at the vehicle launcher, after staging but before any real processes.
+                    def intercept(command, **kwargs):
+                        if "--no-rebuild" in command:
+                            raise RuntimeError("captured launcher")
+                    with patch.object(runner, "enable_subreaper"), patch.object(runner, "stop_groups"), \
+                            patch.object(runner.socket, "gethostbyname", return_value="127.0.0.2"), \
+                            patch.object(runner.subprocess, "Popen", side_effect=intercept) as launch, \
+                            self.assertRaisesRegex(RuntimeError, "captured launcher"):
+                        runner.run(config)
+                    command = launch.call_args.args[0]
+                    actual = json.loads((root / "effective-config.json").read_text())
+                    self.assertEqual(actual["resolution"], {**report, "phase": "launch", "deferred": []})
+                    self.assertEqual(actual["model"], "JSON:127.0.0.2")
+                    self.assertEqual(command[command.index("--model") + 1], actual["model"])
+                    paths = [command[i+1] for i, flag in enumerate(command) if flag == "--add-param-file"]
+                    self.assertEqual(paths, [*params, generated["path"]])
+                    self.assertEqual(actual["params"], paths)
+                    staged = dict(line.split() for line in Path(paths[-1]).read_text().splitlines())
+                    self.assertEqual(staged, {k: str(v) for k, v in generated["parameters"].items()})
 
     def test_local_supervised_command_and_owned_paths(self):
         config = self.resolve(DYNAMICS_BACKEND="jsbsim", JSBSIM_DEPLOYMENT="local", JSBSIM_PYTHON=sys.executable)

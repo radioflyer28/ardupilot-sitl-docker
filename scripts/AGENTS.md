@@ -12,6 +12,8 @@ Owns repository helper scripts for release builds and config bundle generation.
   Each owns its firmware ref, build targets, tags, archive stem and cache default.
 - `image-build.sh`: sourced shared Buildx cache, compression and output handling.
   Keep `archive` (load and save), `local` (load only) and `registry` (push) consistent.
+- `check-jsbsim-base.sh`: read-only local base and builder checks. Never
+  bootstrap, build, pull or change context. Test with the recording Docker fake.
 - `populate-config-bundles.py`: generates mountable SITL config bundles from
   the local ArduPilot checkout.
 

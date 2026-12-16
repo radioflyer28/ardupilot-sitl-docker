@@ -15,7 +15,7 @@ FROM ${PX4_IMAGE} AS autopilot
 USER root
 RUN install -d -m 0755 -o px4 -g px4 /home/px4/runs
 COPY --chmod=755 docker/px4-sih-entrypoint.sh docker/run-px4-sih.sh docker/px4-rc.mavlink docker/px4-rc.simulator /usr/local/bin/
-COPY docker/run_state.py docker/px4_supervisor.py docker/px4_jsbsim_runtime.py docker/px4_jsbsim_adapter.py docker/jsbsim_adapter.py \
+COPY docker/run_state.py docker/runtime_capabilities.py docker/px4_supervisor.py docker/px4_jsbsim_runtime.py docker/px4_jsbsim_adapter.py docker/jsbsim_adapter.py \
     docker/upload-plan-artifacts.py docker/px4-gcs-relay.py docker/qualify-jsbsim-model.py /usr/local/bin/
 USER px4
 ENV PX4_SIM_MODEL="" JSBSIM_DEPLOYMENT=external DYNAMICS_BACKEND=internal

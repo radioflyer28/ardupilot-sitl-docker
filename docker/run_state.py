@@ -12,6 +12,10 @@ import time
 import uuid
 
 
+def inside_run_root(source, root):
+    """Include the root itself and inputs reached through symlinks or '..'."""
+    return Path(source).resolve().is_relative_to(Path(root).resolve())
+
 def atomic_json(path, value):
     path = Path(path)
     temp = path.with_name(path.name + f".{os.getpid()}.tmp")

@@ -99,6 +99,22 @@ Docker engine. The single-vehicle and fleet examples do this explicitly.
 
 ## Other runtimes
 
+### Other ArduPilot vehicles
+
+New single-target builds select the built vehicle (`copter`, `plane`, `rover`
+or `sub`) and its packaged default frame. Check `--print-effective-config`,
+not the image's environment. Standard multi-target builds still use Copter/quad.
+
+```bash
+IMAGE_OUTPUT=local scripts/build-release-image.sh plane 4.6.3
+docker run --rm --pull=never ardupilot-sitl:plane-4.6.3 --print-effective-config
+```
+
+`env.list` and the fleet example explicitly select Copter/quad. Omit both
+`VEHICLE` and `FRAME` to use image defaults. For older Plane images or to
+override `env.list`, append `--vehicle ArduPlane --frame plane --validate`
+after the image name instead. Use separate run storage for different vehicles.
+
 ### Multiple vehicles
 
 Use the same Copter image as the quick start. Omitting `sitl-0` starts all
@@ -143,9 +159,10 @@ After closing the client:
 docker compose -p sitl-px4-sih -f compose.px4-sih.yml down
 ```
 
-`PX4_GCS_PORT` changes the host port. Use `MODEL` explicitly for other SIH
-models; don't infer the runtime selection from the tag. See [PX4 SIH notes](docs/PX4_SIH.md)
-for native settings, host networking and release limits. PX4 does not use `env.list`.
+`PX4_GCS_PORT` changes the host port. Rebuilt SIH images default to the model
+passed to the release script. Set `MODEL` to override it or when using older
+images or Compose files. See [PX4 SIH notes](docs/PX4_SIH.md#runtime-contract)
+for precedence and release limits. PX4 does not use `env.list`.
 
 ### JSBSim
 
@@ -155,11 +172,14 @@ one container. They require a **fresh** start, instance 0 and speed 1. The
 Use a builder that sees the local Docker image store (normally the `docker` driver).
 
 **ArduCopter:** [build or load the Copter base first](#1-build-or-load-the-base-image).
-If the image check fails, stop and load the base before running Buildx.
+The read-only check verifies the engine, active `docker` builder and exact base
+image. If it fails, fix the reported prerequisite before building.
 
 ```bash
-docker image inspect ardupilot-sitl:copter-4.6.3 --format '{{.Id}}' && \
+base=ardupilot-sitl:copter-4.6.3
+scripts/check-jsbsim-base.sh ardupilot-jsbsim "$base" && \
 docker buildx build --target combined --load -f Dockerfile.jsbsim \
+  --build-arg "ARDUPILOT_IMAGE=$base" \
   -t ardupilot-sitl:qualify-4.6.3-jsbsim-local . && \
 docker compose -p sitl-copter-jsbsim -f compose.jsbsim.yml up -d --wait --pull never
 ```
@@ -174,9 +194,10 @@ docker compose -p sitl-copter-jsbsim -f compose.jsbsim.yml down
 historical qualification tag.
 
 ```bash
-docker image inspect px4-sih:sihsim-quadx-v1.16.0 --format '{{.Id}}' && \
+base=px4-sih:sihsim-quadx-v1.16.0
+scripts/check-jsbsim-base.sh px4-jsbsim "$base" && \
 docker buildx build --target combined --load -f Dockerfile.px4-jsbsim \
-  --build-arg PX4_IMAGE=px4-sih:sihsim-quadx-v1.16.0 \
+  --build-arg "PX4_IMAGE=$base" \
   -t px4-jsbsim:qualify-v1.16.0-local . && \
 docker compose -p sitl-px4-jsbsim -f compose.px4-jsbsim.yml up -d --wait --pull never
 ```
@@ -209,8 +230,9 @@ docker run --rm --pull=never --name sitl-example --stop-timeout 20 \
 
 Wait for `run-sitl: ready` before connecting. Use `docker stop sitl-example`
 from another terminal to stop. To preview settings instead of starting, append
-`--print-effective-config` after the image name. Backend-generated settings may
-be added at launch.
+`--print-effective-config` after the image name. For JSBSim, check `resolution`
+for generated settings and values deferred until launch. PX4 JSBSim reports
+these in `--validate`. Compare with `effective-config.json` after startup.
 
 - **Inputs:** mount one [configuration bundle](configs/README.md) read-only at
   `/configs`. ArduPilot discovers `vehicleinfo.json` there. Parameter order is
@@ -262,6 +284,7 @@ be added at launch.
 | --- | --- |
 | Missing `/var/run/docker.sock` or Docker command in WSL | Check `docker version` in the same distro and enable its Docker Desktop integration. |
 | `pull access denied` for `library/ardupilot-sitl` or `library/px4-sih` | Check the exact **base** tag with `docker image inspect`, then `docker context show` and `docker buildx inspect`. Build or load the base in the same engine before retrying. |
+| JSBSim support unavailable | Use the combined image for local physics or the derived autopilot image for split deployments. Check `JSBSIM_PYTHON` for local runs. |
 | Port in use or no connection | Stop the previous project. Check `ps` and `logs` with the same `-p` and `-f`. Wait for health, then check TCP vs UDP and whether another client owns the TCP connection. |
 | `refusing unowned nonempty run directory` | Keep the existing data. Select a new project name or empty writable directory rather than deleting the volume. |
 | A LAN client cannot connect | Compose publishes to localhost by default. Set `SITL_BIND_ADDRESS` in the host shell to the workstation's LAN IP before `up`, not in `env.list`. Use `0.0.0.0` only if all interfaces are intended. |

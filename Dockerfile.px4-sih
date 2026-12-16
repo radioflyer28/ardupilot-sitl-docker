@@ -11,7 +11,6 @@ ARG PX4_REF=main
 ARG PX4_CLONE_DEPTH=1
 ARG PX4_BUILD_TARGET=px4_sitl_sih
 ARG PX4_BUILD_DIR=px4_sitl_sih
-ARG PX4_SIM_MODEL=sihsim_quadx
 ARG PX4_JOBS=2
 ARG PX4_SUBMODULE_PATHS="src/modules/mavlink/mavlink src/drivers/gps/devices src/drivers/cyphal/libcanard src/drivers/cyphal/public_regulated_data_types src/drivers/cyphal/legacy_data_types src/lib/crypto/monocypher src/lib/events/libevents src/lib/crypto/libtomcrypt src/lib/crypto/libtommath src/modules/uxrce_dds_client/Micro-XRCE-DDS-Client src/lib/cdrstream/cyclonedds src/lib/cdrstream/rosidl src/modules/zenoh/zenoh-pico src/lib/heatshrink/heatshrink src/drivers/uavcan/libdronecan/dsdl src/drivers/uavcan/libdronecan/libuavcan/dsdl_compiler/pydronecan"
 
@@ -113,7 +112,8 @@ RUN install -d -m 0755 /usr/local/bin /configs /artifacts \
 COPY --from=builder --chown=${USER_NAME}:${USER_NAME} /opt/px4/PX4-Autopilot/build/${PX4_BUILD_DIR} /home/${USER_NAME}/PX4-Autopilot/build/${PX4_BUILD_DIR}
 COPY docker/px4-sih-entrypoint.sh /usr/local/bin/px4-sih-entrypoint.sh
 COPY docker/run-px4-sih.sh /usr/local/bin/run-px4-sih.sh
-COPY docker/run_state.py docker/px4_supervisor.py docker/px4-rc.mavlink docker/upload-plan-artifacts.py docker/px4-gcs-relay.py /usr/local/bin/
+COPY docker/run_state.py docker/runtime_capabilities.py docker/px4_supervisor.py \
+    docker/px4-rc.mavlink docker/upload-plan-artifacts.py docker/px4-gcs-relay.py /usr/local/bin/
 
 RUN chmod +x /usr/local/bin/px4-sih-entrypoint.sh /usr/local/bin/run-px4-sih.sh \
     && printf '%s\n' \
@@ -136,7 +136,8 @@ EXPOSE 8888/udp
 ENV PX4_BUILD_TARGET=${PX4_BUILD_TARGET}
 ENV PX4_BUILD_DIR=${PX4_BUILD_DIR}
 ENV PX4_ROOT=/home/${USER_NAME}/PX4-Autopilot
-ENV PX4_SIM_MODEL=sihsim_quadx
+ARG PX4_SIM_MODEL=sihsim_quadx
+ENV PX4_SIM_MODEL=${PX4_SIM_MODEL}
 ENV MODEL=
 ENV INSTANCE=0
 ENV SYSID=
