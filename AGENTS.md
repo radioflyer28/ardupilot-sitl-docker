@@ -22,12 +22,15 @@
   Reference the milestone and finding ID (e.g. `M1 / F01`) in the task. Recheck
   against HEAD; the dated audit is evidence, not a live checklist or authorization
   to implement every proposal.
-- **Scope the change.** For a small fix state the expected result and check.
-  For changes spanning profiles, persistent state, defaults or public interfaces,
-  record a short plan in the existing task, issue or PR: problem, affected
-  profiles, proposed behavior, non-goals, compatibility, rollback and acceptance
-  checks. Clarify consequential choices before implementation. Keep one reviewable
-  change per task. Use `docs/FUTURE_WORK.md` for deferred work, not session progress.
+- **Scope the change.** Use repository-local OpenSpec for meaningful behavioral
+  or architectural changes, including changes to profiles, persistent state,
+  defaults or public interfaces. Read `openspec/AGENTS.md` before planning or
+  applying one. Keep one independently reviewable change per proposal. For
+  routine maintenance, formatting or trivial corrections, state the expected
+  result and check instead. Keep deferred work in `docs/FUTURE_WORK.md`.
+- **Get approval.** Present the validated proposal, requirements, design and
+  tasks for review. Stop until the user explicitly requests implementation.
+  Revisit approval if scope or compatibility changes during implementation.
 - **Reproduce and test.** For defects, capture the smallest failing command or
   regression test first. Prefer a test at the interface users invoke. If a live
   dependency is unavailable, state the limitation rather than claiming reproduction.
@@ -35,10 +38,10 @@
   same change. Share common behavior while keeping family-specific contracts
   explicit. Leave unrelated refactors out. Treat review, audit and cleanup
   assessments as read-only unless changes are requested.
-- **Keep tooling optional.** No OpenSpec workspace is required. Before adopting
-  a spec harness, propose a pilot on one cross-profile change and agree how it
-  replaces existing tracking. Do not install tooling or create parallel project
-  records without approval.
+- **Close the change.** Verify acceptance criteria, update affected docs and
+  DOX, then validate and archive the completed OpenSpec change before a requested
+  commit. `todo` tracks active work; keep the durable plan in OpenSpec, not in
+  a second tracker. Tool installation and global configuration require approval.
 
 ## Docker work on a shared workstation
 
@@ -172,6 +175,7 @@ IDs and profiles for live checks. A pass at one level does not establish another
 - `docker/AGENTS.md`: runtime configuration, lifecycle/state, artifact upload
   helpers and regression/live qualification tests.
 - `docs/AGENTS.md`: design, research, audit evidence, qualification and backlog.
+- `openspec/AGENTS.md`: local change planning, approval, validation and archival.
 - `scripts/AGENTS.md`: build/export and config generation scripts.
 
 Root-owned files include `Dockerfile`, `Dockerfile.px4-sih`, `Dockerfile.jsbsim`,

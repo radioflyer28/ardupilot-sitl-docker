@@ -1,0 +1,27 @@
+schema: spec-driven
+
+context: |
+  Write in English. Follow AGENTS.md and openspec/AGENTS.md plus the DOX for affected paths.
+  Preserve operator commands and retained data unless the user approves a transition.
+  Localhost and explicit LAN access are both supported. Prefer host-only checks;
+  builds, pulls and live simulation require separate permission.
+
+rules:
+  proposal:
+    - Scope one reviewable change. Identify affected profiles, non-goals and any audit milestone and finding ID.
+    - Distinguish observed behavior at the current revision from proposed behavior.
+  specs:
+    - Describe observable outcomes. Cover compatibility and failure cases where relevant.
+  design:
+    - Explain alternatives, trade-offs, migration and rollback for changes to defaults or persistent state.
+  tasks:
+    - For defects, start with a reproducible failure and include regression coverage at the operator interface.
+    - Separate host checks from opt-in qualification and include documentation and DOX review.
+
+operations:
+  apply:
+    guidance:
+      - Confirm explicit approval of the reviewed plan before implementation. Record verified progress in tasks.md.
+  archive:
+    guidance:
+      - Check acceptance evidence, documentation and DOX before archiving. Verify the resulting accepted specs.
