@@ -2,7 +2,17 @@
 
 import json
 import os
+from pathlib import Path
+import shutil
 import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import sitl_discovery
 
 
 PROJECTS = {
@@ -79,7 +89,34 @@ def check_px4_models():
             assert env.get("MODEL", "") == expected, (profile, model, env.get("MODEL"))
             assert "PX4_SIM_MODEL" not in env, (profile, model)
 
+
+def check_discovery():
+    """Compare the CLI resolver to independent Compose renders, without image inspection."""
+    catalog = {d.file: d for _, deployments in sitl_discovery.PROFILES.values() for d in deployments}
+    assert set(catalog) == {f"compose.{p}.yml" for p in PROJECTS}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for file in (*catalog, "env.list"):
+            shutil.copyfile(ROOT / file, root / file)
+        (root / ".env").write_text("ARDUPILOT_SITL_IMAGE=ignored:implicit\n"
+                                   "PX4_SIH_IMAGE=ignored:implicit\n"
+                                   "PX4_JSBSIM_PHYSICS_IMAGE=ignored:implicit\n")
+        env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"],
+               "DOCKER_HOST": f"unix://{root}/no-daemon.sock", "PX4_SIH_IMAGE": "px4-sih:config-only"}
+        with patch.object(sitl_discovery, "ROOT", root), patch.dict(os.environ, env, clear=True):
+            for profile in PROJECTS:
+                deployment = catalog[f"compose.{profile}.yml"]
+                services = render(profile, "127.0.0.1")["services"]
+                expected = {name: data["image"] for name, data in services.items()}
+                assert sitl_discovery.service_images(deployment) == expected, deployment
+            os.environ.update(PX4_SIH_IMAGE="lab/sih:trial", PX4_JSBSIM_PHYSICS_IMAGE="lab/physics:trial")
+            assert sitl_discovery.service_images(catalog["compose.px4-sih.yml"])["px4"] == "lab/sih:trial"
+            split = sitl_discovery.service_images(catalog["compose.px4-jsbsim-split.yml"])
+            assert split["physics"] == "lab/physics:trial"
+    print("Discovery: six layouts, exported image overrides and ignored implicit .env OK")
+
 def main():
+    check_discovery()
     check_px4_models()
     for address in ("127.0.0.1", "0.0.0.0"):
         defaults = {p: render(p, address) for p in PROJECTS}

@@ -12,6 +12,22 @@ entries supersede earlier behavior. Use [README.md](../README.md) for current us
 
 ## Unreleased
 
+- Added `./sitl up`, `status`, `logs`, `stop`, `down` and `runs` for CLI-owned
+  projects. Startup waits for vehicle health; teardown retains named volumes.
+  Direct Docker and Compose deployments remain independent and aren't adopted.
+
+- Added `./sitl build` for the documented local images, with explicit
+  `--with-base` and `--rebuild` options. `./sitl validate` checks installed
+  autopilot configurations in disposable containers without starting a
+  simulation. Split physics is checked for image presence only.
+
+- Added `./sitl doctor` for read-only Docker and WSL diagnostics. Select a
+  profile to check its local images, host inputs and possible port overlaps.
+  Missing build tools do not block an otherwise usable prebuilt deployment.
+
+- Added `./sitl profiles` for offline deployment discovery and `./sitl images`
+  for read-only local image inventory. No build, pull or startup is implied.
+
 - Rebuilt single-target ArduPilot images default to their built vehicle and
   packaged frame instead of always selecting Copter/quad. Use managed preview
   rather than inspecting `VEHICLE` and `FRAME` in image metadata. Explicit

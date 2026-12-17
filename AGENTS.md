@@ -112,7 +112,7 @@ PR checks without firmware/image builds or live containers:
 - Release script edits:
   `for script in scripts/*.sh; do bash -n "$script"; done`
 - Python helper edits:
-  `python3 -m py_compile scripts/populate-config-bundles.py docker/*.py`
+  `python3 -m py_compile sitl scripts/*.py docker/*.py`
 - Runtime configuration/lifecycle/protocol edits:
   `python3 -m unittest discover -s docker -p 'test_*.py'` and
   `for script in docker/*.sh; do bash -n "$script"; done` and
@@ -120,10 +120,16 @@ PR checks without firmware/image builds or live containers:
 - Config bundle edits:
   `python3 -m json.tool configs/frames/arducopter-quad/vehicleinfo.json` and
   `python3 -m json.tool configs/frames/arduplane-plane/vehicleinfo.json`
-- Line-ending edits: `git ls-files --eol -- '*.sh' '*.py' 'Dockerfile*' '*.yml'`
+- Host CLI: `python3 -m unittest discover -s scripts -p 'test_*.py'`.
+  Use isolated recording fakes for preparation and lifecycle tests. Real
+  builds, validation and lifecycle mutations require separate permission.
+  Preserve independent Docker/Compose automation: the CLI must not adopt
+  existing deployments or delete retained volumes.
+- Line-ending edits: `git ls-files --eol -- sitl '*.sh' '*.py' 'Dockerfile*' '*.yml'`
   must report no `i/crlf` or `w/crlf` entries.
 - Compose edits: `python3 .github/check-compose.py` checks project and volume
-  isolation, mounts, overlays, project overrides and localhost/LAN bindings.
+  isolation, mounts, overlays, project overrides, localhost/LAN bindings and
+  host discovery's image selections.
 - Live firmware/image/Compose qualification: use the opt-in commands and exact
   tested-version boundaries in `docs/RUNTIME_QUALIFICATION.md`.
 
@@ -181,7 +187,10 @@ IDs and profiles for live checks. A pass at one level does not establish another
   helpers and regression/live qualification tests.
 - `docs/AGENTS.md`: design, research, audit evidence, qualification and backlog.
 - `openspec/AGENTS.md`: local change planning, approval, validation and archival.
-- `scripts/AGENTS.md`: build/export and config generation scripts.
+- `scripts/AGENTS.md`: host CLI lifecycle, builds, validation and config generation.
+
+The root `sitl` executable dispatches host commands to `scripts/` without
+requiring installation. Keep it executable with LF endings.
 
 Root-owned files include `Dockerfile`, `Dockerfile.px4-sih`, `Dockerfile.jsbsim`,
 `compose.jsbsim.yml`, `compose.jsbsim-models.yml`, `compose.jsbsim-split.yml`,

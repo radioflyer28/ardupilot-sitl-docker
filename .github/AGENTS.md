@@ -10,7 +10,9 @@ Owns GitHub Actions checks for this repository.
   configuration checks.
 - `check-compose.py`: render base files and overlays; verify project isolation,
   vehicle and physics mounts, explicit project selection, PX4 model overrides
-  and host bindings.
+  and host bindings. Compare CLI service image selections with config-only
+  renders in a temporary checkout with a conflicting `.env`. Use a recording
+  Docker fake for CLI inventory tests; never require an engine in CI.
 
 ## Local Contracts
 
@@ -20,7 +22,7 @@ Owns GitHub Actions checks for this repository.
   duration and cancellation of superseded runs. Checkout credentials are not retained.
 - Keep live firmware qualification opt-in and separate from PR checks.
 - The line-ending check fails on any `i/crlf` or `w/crlf` entry for
-  copied-then-executed files; `.gitattributes` is the fix, not a per-file cleanup.
+  the host `sitl` entrypoint and copied-then-executed files; `.gitattributes` is the fix, not a per-file cleanup.
 
 ## Work Guidance
 

@@ -59,6 +59,61 @@ motor/clock contract before native simulator startup. The tested v1.16.0 binary
 already contains the required module, so neither firmware nor upstream scripts
 are modified. [PX4_JSBSIM.md](PX4_JSBSIM.md) owns usage and limitations.
 
+## Host discovery
+
+`./sitl profiles` uses a small offline catalog of the four profile names, six
+base files and their service selections. `./sitl images` renders those files
+with Compose instead of duplicating default image tags. It uses the exported
+environment without implicit `.env` interpolation; the ArduPilot service's
+explicit `env.list` remains in effect. An unset SIH selection is reported, not
+replaced. Direct Compose commands retain their normal environment handling.
+
+Inventory checks each distinct runtime reference on the active Docker engine,
+not registry availability, build prerequisites or unrelated images. A local ID
+cannot establish which helpers or firmware modules an image contains. Only
+confirmed absence is `missing`; a failed inspection is `unknown`. Runtime
+preflight and live qualification remain separate checks.
+
+### Host diagnostics
+
+`./sitl doctor` checks the current shell, context and Linux server independently
+of build prerequisites. Compose wait support is checked via help, never a trial
+startup. Builder advice follows the conservative local-store check in
+`scripts/check-jsbsim-base.sh` without bootstrapping a builder or selecting a
+base tag. Neither Buildx nor host archive/client tools are needed to run a
+prebuilt image. Their absence is advisory.
+
+Cache, export and artifact checks report apparent host access and available
+space at the destination or nearest existing parent. They do not write probes,
+estimate build size or measure Docker Desktop's VM or named volumes.
+
+### Local image preparation
+
+`./sitl build` maps the six layouts to fixed, documented recipes. Runtime
+image overrides are not build destinations. A conflicting selected output
+stops the build. The original release wrappers still own export and firmware
+selection; the CLI requests local output only. Derived autopilot stages use
+the exact preflighted base. A standalone simulator stage needs no firmware.
+
+Inspect before writing and again after a build. Reusing an ID does not verify
+source freshness. `--rebuild` authorizes replacing final tags, not an existing
+base dependency. Docker cannot atomically reserve a tag: coordinate concurrent
+writers. Failure leaves successful outputs and caches intact.
+
+### Installed configuration checks
+
+`./sitl validate` takes the service environment from the base Compose render,
+including explicit empty values. It checks every selected reference and host
+input before running the installed autopilot validators by image ID. PX4's
+only input mount is the read-only `/configs` directory. The split simulator
+has no validation-only command; its presence is not a compatibility check.
+
+A disposable `docker run` avoids Compose dependencies, published ports and
+retained volumes. Disable networking and health checks. Verify cleanup by
+container ID and a per-invocation ownership label; never guess ownership from
+a project name. A timeout or uncertain removal is a failure. Validation executes
+the selected image's entrypoint, so only select trusted images.
+
 ## Image architecture
 
 The ArduPilot and PX4 SIH Dockerfiles retain separate builder and runtime stages.
@@ -217,6 +272,29 @@ Explicit project selection still wins, so use distinct names for independent
 runs on one engine. See [retained projects](../README.md#reuse-an-existing-compose-project)
 for reuse and rollback.
 
+### Optional CLI ownership
+
+`./sitl` adds labels through a temporary override, never through the base files
+or images. A project name is a selector, not permission to manage a deployment.
+The CLI verifies the checkout path hash, layout, project and resource roles,
+including retained volumes and outside consumers. Service containers must also
+share a launch ID. The CLI inspects actual resources instead of re-rendering the
+launch environment for teardown. It never adopts unmarked storage. Runtime
+ownership checks inside the volume remain independent.
+
+Unlike `compose up --wait`, staged `compose create` lets the CLI compare every
+selected container with the preflight image IDs and launch labels before any
+process starts. It starts physics first, waits on the existing Docker health
+checks and reports actual published ports. Shutdown reverses that dependency.
+Each mutation targets a verified ID and is followed by a fresh project check;
+`down` never invokes project-wide Compose removal. `runs` uses metadata only,
+so a retained volume isn't proof of a successful or resumable flight.
+
+Operators using the same checkout and project share that scope. Labels prevent
+mistakes, not impersonation by another Docker administrator. Docker has no
+transaction spanning these checks: serialize writers per project, use separate
+names for independent jobs and retire deployments before moving the checkout.
+
 ## Readiness and lifecycle
 
 ArduPilot defaults to direct TCP (`NO_MAVPROXY=1`). Readiness requires:
@@ -297,6 +375,10 @@ inputs, ports, state and logs. PX4 and ArduPilot adapters should emit their nati
 controls rather than disguise meaningful autopilot differences.
 
 ## Verification boundary
+
+`scripts/test_lifecycle.py` exercises CLI decisions against a recording fake.
+It does not qualify Compose label merging, real network and mount metadata,
+stop timing or ground-station access on a Docker engine.
 
 `docker/test_runtime.py` provides host-only resolution, staging, state, protocol
 and fake-process lifecycle regression tests. These do not substitute for real

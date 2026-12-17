@@ -4,6 +4,7 @@
 # Entrypoints and runtime helpers are copied into images and executed by the
 # kernel. CRLF makes the kernel pass "bash\r" to /usr/bin/env, so container
 # startup fails with exit 127 ("'bash\r': No such file or directory").
+/sitl text eol=lf
 *.sh text eol=lf
 *.py text eol=lf
 *.lua text eol=lf

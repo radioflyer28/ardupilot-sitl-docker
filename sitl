@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Repository-local SITL operator commands."""
+import argparse
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True
+from scripts.sitl_discovery import PROFILES, SIH_EXAMPLE, images, profiles, selection
+from scripts.sitl_doctor import Report, doctor, engine, host
+
+
+def prepare(args):
+    deployment, services = selection(args.profile, args.split, args.fleet)
+    report = Report()
+    try:
+        connection = engine(report, host(report))
+        if not connection:
+            return 1
+        context, local = connection
+        if args.command == "build":
+            from scripts.sitl_build import build
+            build(args.profile, deployment, context, args.with_base, args.rebuild)
+        else:
+            from scripts.sitl_validate import validate
+            validate(args.profile, deployment, services, local)
+    except (RuntimeError, OSError) as exc:
+        print(f"{args.command} {args.profile}: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(f"{args.command} interrupted", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Prepare and manage local SITL deployments.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    listing = commands.add_parser("profiles", help="list profiles and services offline",
+                                  description="List the supported Compose layouts without Docker.")
+    listing.set_defaults(run=profiles)
+    inventory = commands.add_parser(
+        "images", help="inspect selected runtime images on the active Docker engine",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Read-only inventory using exported variables, not implicit .env files.\n"
+                    "PX4 SIH is unconfigured without PX4_SIH_IMAGE. Example selection:\n"
+                    f"  export PX4_SIH_IMAGE={SIH_EXAMPLE}",
+        epilog="Exit 0: inventory complete (present, missing or unconfigured).\n"
+               "Exit 1: incomplete check (unknown). Exit 2: usage error.\n"
+               "Local presence does not verify compatibility or readiness.")
+    inventory.set_defaults(run=images)
+    diagnostics = commands.add_parser(
+        "doctor", help="check the host or one deployment without changing it", allow_abbrev=False,
+        description="Check the host, or require the selected profile's images and local inputs. "
+                    "Defaults to one Copter or combined JSBSim where applicable.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Examples: ./sitl doctor ardupilot --fleet\n"
+               "          ./sitl doctor px4-jsbsim --split\n"
+               "Exit 0: required checks passed (warnings allowed); 1: required failure; 2: usage error.")
+    builder = commands.add_parser(
+        "build", help="prepare documented local images", allow_abbrev=False,
+        description="Build missing local images (Copter 4.6.3 or PX4 quad-X v1.16.0). "
+                    "All fleet vehicles use the same image. Builds can download dependencies.",
+        epilog="Exit 0: outputs present; 1: preparation failed; 2: usage error.")
+    builder.add_argument("--with-base", action="store_true", help="JSBSim: build a missing firmware base")
+    builder.add_argument("--rebuild", action="store_true", help="rebuild final tags instead of reusing them")
+    validator = commands.add_parser(
+        "validate", help="check installed autopilot configuration", allow_abbrev=False,
+        description="Run installed --validate in disposable containers using trusted local images. "
+                    "No pulls or run volumes. Split physics: image presence only, not runtime health.",
+        epilog="Exit 0: configuration valid; 1: check failed; 2: usage error.")
+    lifecycle = {
+        'up': 'start prepared local images and wait for health',
+        'status': 'show service health and actual published ports',
+        'logs': 'show recent service logs',
+        'runs': 'locate retained storage without reading it',
+        'stop': 'stop services but keep containers',
+        'down': 'stop and remove containers and network, never volumes',
+    }
+    for name, description in lifecycle.items():
+        command = commands.add_parser(name, help=description, description=description, allow_abbrev=False,
+                                      epilog='CLI-owned deployments only. Repeat layout and project each time. '
+                                             'Exit 0: complete/ready; 1: incomplete; 2: usage error.')
+        command.add_argument('-p', '--project-name', help='override exported COMPOSE_PROJECT_NAME or CLI default')
+        if name == 'logs':
+            command.add_argument('--tail', type=int, default=80, help='lines per service (1–1000, default 80)')
+    for command in (diagnostics, builder, validator, *(commands.choices[k] for k in lifecycle)):
+        command.add_argument("profile", nargs="?" if command is diagnostics else None, choices=PROFILES)
+        command.set_defaults(fleet=False, with_base=False)
+        layout = command.add_mutually_exclusive_group()
+        if command is not builder:
+            layout.add_argument("--fleet", action="store_true", help="select all three internal ArduPilot services")
+        layout.add_argument("--split", action="store_true", help="JSBSim: separate autopilot and physics images")
+    args = parser.parse_args()
+    if args.command in ("profiles", "images"):
+        return args.run()
+    command = commands.choices[args.command]
+    if args.fleet and args.profile != "ardupilot":
+        command.error("--fleet requires ardupilot")
+    if (args.split or args.with_base) and args.profile not in ("ardupilot-jsbsim", "px4-jsbsim"):
+        flag = "--split" if args.split else "--with-base"
+        command.error(f"{flag} requires a JSBSim profile")
+    if args.command == "doctor":
+        return doctor(args.profile, args.fleet, args.split)
+    if args.command in lifecycle:
+        if not 1 <= getattr(args, 'tail', 80) <= 1000:
+            command.error('--tail must be between 1 and 1000')
+        if args.project_name is None:
+            args.project_name = os.environ.get('COMPOSE_PROJECT_NAME')
+        if args.project_name is not None and not re.fullmatch('[a-z0-9][a-z0-9_-]*', args.project_name):
+            command.error('invalid project name: use [a-z0-9][a-z0-9_-]*')
+        from scripts.sitl_lifecycle import lifecycle_command
+        return lifecycle_command(args)
+    return prepare(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
